@@ -1,0 +1,50 @@
+name: 同步课表
+
+on:
+  schedule:
+    # 每 30 分钟一次（GitHub 高峰期可能延迟 5–15 分钟，课表场景够用）
+    - cron: "*/30 * * * *"
+  workflow_dispatch:        # 也可以在 Actions 页面点「Run workflow」手动跑
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 装依赖
+        run: pip install -r requirements.txt
+
+      - name: 抓课表并生成静态文件
+        env:
+          MIS_USER: ${{ secrets.MIS_USER }}
+          MIS_PASS: ${{ secrets.MIS_PASS }}
+          ICS_TOKEN: ${{ secrets.ICS_TOKEN }}
+          TZ: Asia/Shanghai
+        run: python sync.py
+
+      - name: 有变化就提交
+        run: |
+          git config user.name "课表机器人"
+          git config user.email "actions@users.noreply.github.com"
+          if [ -z "$(git status --porcelain docs)" ]; then
+            echo "课表没变，跳过提交"
+            exit 0
+          fi
+          git add docs
+          git commit -m "同步课表 $(TZ=Asia/Shanghai date +'%Y-%m-%d %H:%M')"
+          git push

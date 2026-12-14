@@ -1,0 +1,25 @@
+{
+  "id": "./",
+  "name": "课表日程",
+  "short_name": "课表",
+  "description": "同步公司排课系统的个人课表，带日历订阅与提醒",
+  "start_url": "./?from=homescreen",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#f5f6f8",
+  "theme_color": "#ffffff",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "categories": ["productivity", "education"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "看日历", "url": "./?tab=cal", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "已取消的课", "url": "./?tab=cx", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ]
+}

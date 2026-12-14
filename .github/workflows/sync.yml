@@ -2,9 +2,11 @@ name: 同步课表
 
 on:
   schedule:
-    # 每 30 分钟一次（GitHub 高峰期可能延迟 5–15 分钟，课表场景够用）
-    - cron: "*/30 * * * *"
-  workflow_dispatch:        # 也可以在 Actions 页面点「Run workflow」手动跑
+    # GitHub 的 cron 走 UTC，换成北京时间要减 8 小时。
+    # 下面两条合起来＝北京时间 09:00–18:00，每 30 分钟一次，夜里不跑。
+    - cron: "0,30 1-9 * * *"     # 北京 09:00 ~ 17:30
+    - cron: "0 10 * * *"         # 北京 18:00
+  workflow_dispatch:        # 也可以在 Actions 页面点「Run workflow」手动跑（不受时段限制）
   push:
     branches: [main]
 
@@ -26,18 +28,33 @@ jobs:
           python-version: "3.12"
           cache: pip
 
+      # 定时任务偶尔会被 GitHub 延迟，越界就当天不抓，保证不在 9–18 点外抓取
+      - name: 判断是否在抓取时段
+        id: gate
+        run: |
+          h=$(TZ=Asia/Shanghai date +%H)
+          echo "北京时间 $(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M')"
+          if [ "${{ github.event_name }}" = "schedule" ] && { [ "$h" -lt 9 ] || [ "$h" -gt 18 ]; }; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::不在 9–18 点，跳过抓取"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: 装依赖
+        if: steps.gate.outputs.run == 'true'
         run: pip install -r requirements.txt
 
       - name: 抓课表并生成静态文件
+        if: steps.gate.outputs.run == 'true'
         env:
           MIS_USER: ${{ secrets.MIS_USER }}
           MIS_PASS: ${{ secrets.MIS_PASS }}
-          ICS_TOKEN: ${{ secrets.ICS_TOKEN }}
           TZ: Asia/Shanghai
         run: python sync.py
 
       - name: 有变化就提交
+        if: steps.gate.outputs.run == 'true'
         run: |
           git config user.name "课表机器人"
           git config user.email "actions@users.noreply.github.com"

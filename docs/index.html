@@ -337,6 +337,20 @@ function whenText(s){
   return `${pad(t.getMonth()+1)}-${pad(t.getDate())} ${pad(t.getHours())}:${pad(t.getMinutes())}`;
 }
 
+/* 分钟 → “X小时Y分” / “Y分”，时长口径：下课时间 − 上课时间 */
+function courseMinutes(c){
+  const s = new Date(c.start_at), e = new Date(c.end_at);
+  if (isNaN(s) || isNaN(e)) return 0;
+  return Math.max(0, Math.round((e - s) / 60000));
+}
+function formatHours(minutes){
+  const m = Math.round(minutes);
+  if (m <= 0) return "0小时";
+  const h = Math.floor(m / 60), rest = m % 60;
+  if (h === 0) return `${rest}分`;
+  return rest ? `${h}小时${rest}分` : `${h}小时`;
+}
+
 
 /* ============================================================
    渲染：今日
@@ -463,9 +477,12 @@ function renderCalendar(){
   const start = new Date(cal.grid_start + "T00:00:00");
   const end = new Date(cal.grid_end + "T00:00:00");
   const todayStr = iso(new Date());
-  // 本月（不含格子里的上月/下月尾巴）一共有多少节
-  const monthTotal = Object.keys(cal.days).filter(k => k.startsWith(cal.month))
-    .reduce((n, k) => n + cal.days[k].length, 0);
+  // 本月（不含格子里的上月/下月尾巴）累计课时：每节课按下课时间 − 上课时间计
+  let monthMinutes = 0;
+  Object.keys(cal.days).filter(k => k.startsWith(cal.month)).forEach(k => {
+    cal.days[k].forEach(c => { monthMinutes += courseMinutes(c); });
+  });
+  const monthHoursText = formatHours(monthMinutes);
 
   let cells = "";
   for (let d = new Date(start); d <= end; d = addDays(d, 1)) {
@@ -489,7 +506,7 @@ function renderCalendar(){
   $("#main").innerHTML = `
     <div class="month-nav">
       <button data-mv="-1">‹</button>
-      <span class="label">${y}年${m}月<span>${monthTotal} 节</span></span>
+      <span class="label">${y}年${m}月<span> · ${monthHoursText}</span></span>
       <button class="today-btn" data-today="1">今天</button>
       <button data-mv="1">›</button>
     </div>
@@ -501,7 +518,7 @@ function renderCalendar(){
     <div class="hint" style="padding-left:2px">点某一天看当天课表；浅色的是上/下月的日子。</div>`;
 
   $("#headTitle").textContent = "日历";
-  $("#headSub").textContent = `${y}年${m}月 · 共 ${monthTotal} 节`;
+  $("#headSub").textContent = `${y}年${m}月 · 共 ${monthHoursText}`;
 }
 
 async function openDay(key){
@@ -572,6 +589,22 @@ function renderMe(){
   const b = state.boot || {};
   const changed = b.recent_changes || [];
 
+  // 纯修统计：口径＝每节时长（下课−上课）；范围＝全部未取消课程（含历史保留课）
+  const meActive = b.courses || [];
+  const meCx = b.cancelled || [];
+  const meMinutes = meActive.reduce((n, c) => n + courseMinutes(c), 0);
+  const mePersisted = meActive.filter(c => c.persisted).length;
+  const bySubject = {};
+  meActive.forEach(c => {
+    const k = c.classes || "未分类";
+    (bySubject[k] = bySubject[k] || {n: 0, m: 0});
+    bySubject[k].n += 1;
+    bySubject[k].m += courseMinutes(c);
+  });
+  const subjectRows = Object.entries(bySubject).sort((a, b) => b[1].m - a[1].m).slice(0, 5)
+    .map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><span>${v.n} 节 · ${formatHours(v.m)}</span></div>`)
+    .join("");
+
   $("#main").innerHTML = `
     <div class="sec-title">日历互通</div>
     <div class="card">
@@ -596,6 +629,15 @@ function renderMe(){
       <button class="row" id="rowSyncNow"><span class="grow"><span class="t">立即更新</span>
         <span class="s">课表由 GitHub 每 30 分钟自动抓一次；这里可以马上拉一次最新的</span></span><span class="chev">›</span></button>
     </div>
+
+    <div class="sec-title">纯修统计</div>
+    <div class="card">
+      <div class="kv"><span>累计课时</span><span>${formatHours(meMinutes)} · ${meActive.length} 节</span></div>
+      <div class="kv"><span>历史保留</span><span>${mePersisted} 节（源系统已清除、本地留存）</span></div>
+      <div class="kv"><span>已取消 / 无法授课</span><span>${meCx.length} 节（不计入课时）</span></div>
+      ${subjectRows || ""}
+    </div>
+    <div class="hint">统计口径：每节课时长＝下课时间 − 上课时间；范围为课表内全部未取消课程（含已结束的历史课与本地保留课），不含已取消 / 无法授课课程。</div>
 
     <div class="sec-title">最近变动</div>
     <div class="card">

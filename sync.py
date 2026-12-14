@@ -26,7 +26,7 @@ import ics
 ROOT = Path(__file__).resolve().parent
 DOCS = ROOT / "docs"
 TZ = timezone(timedelta(hours=8))          # 固定东八区，云上跑也不会错位
-LOOKBACK_DAYS = int(os.environ.get("LOOKBACK_DAYS", "200"))
+LOOKBACK_DAYS = int(os.environ.get("LOOKBACK_DAYS", "400"))
 AHEAD_DAYS = int(os.environ.get("AHEAD_DAYS", "230"))
 ALARM_MINUTES = int(os.environ.get("ALARM_MINUTES", "30"))
 
@@ -102,6 +102,46 @@ def diff_changes(old: dict[str, Any], new_courses: list[dict[str, Any]],
     return changes
 
 
+def merge_courses(
+    old: dict[str, Any],
+    fresh_rows: list[dict[str, Any]],
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """把本次抓取结果和本地历史合并，未取消的历史课绝不被全量覆盖清掉。
+
+    规则：
+    - 本次抓到的课以系统最新状态为准，覆盖本地同 uid 的旧记录；
+    - 旧的未取消课，源系统本次没再返回（已被 MIS 定期清掉或翻页漏出），原样保留；
+    - 旧课本次出现在已取消列表 → 转入已取消；旧的已取消本次恢复为正常 → 回正常课表；
+    - 旧的已取消记录同样保留，不清空历史取消台账。
+    """
+    fresh_active: dict[str, Any] = {}
+    fresh_cancelled: dict[str, Any] = {}
+    for r in fresh_rows:
+        (fresh_cancelled if r["status"] == "cancelled" else fresh_active)[r["uid"]] = r
+
+    old_active = {c["uid"]: c for c in old.get("courses", [])}
+    old_cancelled = {c["uid"]: c for c in old.get("cancelled", [])}
+
+    active: dict[str, Any] = dict(fresh_active)
+    cancelled: dict[str, Any] = dict(fresh_cancelled)
+
+    for uid, c in old_active.items():
+        if uid in fresh_cancelled or uid in active:
+            continue
+        kept = dict(c)
+        kept["persisted"] = True
+        active[uid] = kept
+
+    for uid, c in old_cancelled.items():
+        if uid in fresh_active or uid in cancelled:
+            continue
+        kept = dict(c)
+        kept["persisted"] = True
+        cancelled[uid] = kept
+
+    return active, cancelled
+
+
 async def fetch_all() -> list[dict[str, Any]]:
     user = (os.environ.get("MIS_USER") or "").strip()
     pwd = (os.environ.get("MIS_PASS") or "").strip()
@@ -135,9 +175,11 @@ def main() -> None:
     for r in rows:
         r.update(course_out(r))
 
-    active = sorted([r for r in rows if r["status"] != "cancelled"], key=lambda r: r["start_at"])
-    cancelled = sorted([r for r in rows if r["status"] == "cancelled"],
-                       key=lambda r: r["start_at"], reverse=True)
+    old = load_old()
+    active_map, cancelled_map = merge_courses(old, rows)
+
+    active = sorted(active_map.values(), key=lambda r: r["start_at"])
+    cancelled = sorted(cancelled_map.values(), key=lambda r: r["start_at"], reverse=True)
 
     now = datetime.now(TZ)
     today = now.date()
@@ -146,7 +188,6 @@ def main() -> None:
     nxt = next((c for c in active if datetime.fromisoformat(c["start_at"]) >= now), None)
     today_courses = [c for c in active if c["date"] == today.isoformat()]
 
-    old = load_old()
     changes = diff_changes(old, active, cancelled, now_label)
     if old.get("recent_changes"):
         # 保留旧的变动记录（最多 8 条），新的排前面
@@ -168,12 +209,13 @@ def main() -> None:
         "cancelled": cancelled,
         "cancelled_count": len(cancelled),
         "recent_changes": changes,
-        "stats": {"total": len(rows), "active": len(active), "cancelled": len(cancelled)},
+        "stats": {"total": len(active) + len(cancelled), "active": len(active),
+                  "cancelled": len(cancelled), "persisted": sum(1 for c in active if c.get("persisted"))},
         "last_sync": {
             "started_at": now_label,
             "finished_at": now_label,
             "status": "ok",
-            "message": f"共 {len(rows)} 节课",
+            "message": f"共 {len(active) + len(cancelled)} 节课（本次抓取 {len(rows)}）",
         },
         "adapter": "offcn",
         "reminder_minutes": ALARM_MINUTES,
@@ -218,7 +260,8 @@ def main() -> None:
 
     (DOCS / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
 
-    print(f"已生成：正常 {len(active)} 节 / 已取消 {len(cancelled)} 节；"
+    persisted = sum(1 for c in active if c.get("persisted"))
+    print(f"已生成：正常 {len(active)} 节（其中历史保留 {persisted}）/ 已取消 {len(cancelled)} 节；"
           f"订阅 {len(feed_courses)} 事件、导入 {len(export_courses)} 事件；"
           f"变动 {len(changes)} 条")
 

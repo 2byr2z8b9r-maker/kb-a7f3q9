@@ -25,7 +25,7 @@ import hashlib
 import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, asdict
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -346,7 +346,8 @@ class OffcnFetcher(BaseFetcher):
 
     # ---------------------------------------------------------------- 展开成课
     def _explode(self, rec: dict[str, Any]) -> list[RawCourse]:
-        tz = datetime.now().astimezone().tzinfo
+        # 固定东八区，不依赖运行机器的系统时区（本地 Windows 与 Actions 容器可能不一致）
+        tz = timezone(timedelta(hours=8))
         cancelled = rec["kind"] in ("cancel", "unable")
         note_bits = []
         if rec.get("people"):

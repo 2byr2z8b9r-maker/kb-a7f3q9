@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+<meta name="theme-color" content="#ffffff" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="课表" />
+<meta name="format-detection" content="telephone=no" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icon-192.png" />
+<link rel="apple-touch-icon" href="icon-180.png" sizes="180x180" />
+<link rel="apple-touch-icon" href="icon-192.png" sizes="192x192" />
+<!-- iOS 启动图：从主屏幕图标点开时先显示这一张，而不是白屏 -->
+<link rel="apple-touch-startup-image" href="splash/startup-375x667@2x.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)" />
+<link rel="apple-touch-startup-image" href="splash/startup-414x896@2x.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)" />
+<link rel="apple-touch-startup-image" href="splash/startup-375x812@3x.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)" />
+<link rel="apple-touch-startup-image" href="splash/startup-414x896@3x.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3)" />
+<link rel="apple-touch-startup-image" href="splash/startup-390x844@3x.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" />
+<link rel="apple-touch-startup-image" href="splash/startup-393x852@3x.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)" />
+<link rel="apple-touch-startup-image" href="splash/startup-428x926@3x.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)" />
+<link rel="apple-touch-startup-image" href="splash/startup-430x932@3x.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)" />
+<title>课表</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#fff; --ink:#14181f; --ink-2:#5b6472; --ink-3:#93a0b0;
+    --line:#e9edf2; --accent:#4a5cf5; --accent-soft:#eef0ff;
+    --ok:#12a05c; --warn:#e8890c; --err:#e0453a;
+    --radius:16px; --shadow:0 1px 2px rgba(18,26,40,.04), 0 8px 24px rgba(18,26,40,.05);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;max-width:100%;overflow-x:hidden}
+  body{
+    background:var(--bg); color:var(--ink);
+    font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
+    padding-bottom:calc(76px + env(safe-area-inset-bottom));
+    -webkit-font-smoothing:antialiased;
+    overscroll-behavior-y:contain;
+  }
+  button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+  input,textarea{font:inherit;color:inherit}
+
+  /* ---------- 顶部 ---------- */
+  header{position:sticky;top:0;z-index:20;background:rgba(245,246,248,.88);
+    backdrop-filter:saturate(160%) blur(14px);-webkit-backdrop-filter:saturate(160%) blur(14px);
+    padding:calc(14px + env(safe-area-inset-top)) 18px 10px;border-bottom:1px solid transparent;transition:border-color .2s}
+  header.scrolled{border-color:var(--line)}
+  .head-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+  .head-title{font-size:22px;font-weight:650;letter-spacing:-.3px}
+  .head-sub{font-size:12.5px;color:var(--ink-3);margin-top:2px}
+  .icon-btn{width:34px;height:34px;border-radius:50%;background:#fff;box-shadow:var(--shadow);
+    display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+  .icon-btn svg{width:17px;height:17px;stroke:var(--ink-2);fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .icon-btn.spin svg{animation:spin .9s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  main{padding:6px 16px 8px}
+
+  /* ---------- 下一节课 ---------- */
+  .hero{background:linear-gradient(135deg,#4a5cf5,#6574ff 55%,#8b6cf7);border-radius:20px;color:#fff;
+    padding:18px 18px 16px;box-shadow:0 10px 26px rgba(74,92,245,.24);position:relative;overflow:hidden}
+  .hero::after{content:"";position:absolute;right:-40px;top:-50px;width:150px;height:150px;border-radius:50%;
+    background:rgba(255,255,255,.12)}
+  .hero-top{display:flex;justify-content:space-between;align-items:center;font-size:12px;letter-spacing:.4px;
+    opacity:.82;margin-bottom:10px}
+  .hero-title{font-size:19px;font-weight:650;line-height:1.35;letter-spacing:-.2px;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .hero-meta{font-size:13px;opacity:.9;margin-top:6px;display:flex;gap:10px;flex-wrap:wrap}
+  .hero-count{margin-top:14px;display:flex;align-items:baseline;gap:6px;font-variant-numeric:tabular-nums}
+  .hero-count b{font-size:26px;font-weight:700;letter-spacing:-.5px}
+  .hero-empty{padding:6px 0 2px}
+  .hero-empty .t{font-size:19px;font-weight:650}
+  .hero-empty .s{font-size:13px;opacity:.85;margin-top:4px}
+
+  /* ---------- 状态条 ---------- */
+  .strip{display:flex;align-items:center;gap:8px;margin:12px 2px 4px;font-size:12.5px;color:var(--ink-3)}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--ok);flex:0 0 auto}
+  .dot.err{background:var(--err)} .dot.warn{background:var(--warn)}
+  .dot.pulse{animation:pulse 1.2s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.25}}
+  .strip .link{margin-left:auto;color:var(--accent);font-weight:500}
+
+  /* ---------- 列表 ---------- */
+  .sec-title{font-size:13px;font-weight:600;color:var(--ink-3);margin:20px 2px 8px;letter-spacing:.3px}
+  .list{display:flex;flex-direction:column;gap:8px}
+  .item{background:var(--card);border-radius:var(--radius);padding:13px 14px;display:flex;gap:12px;
+    box-shadow:var(--shadow);align-items:flex-start;text-align:left;width:100%}
+  .item:active{transform:scale(.994)}
+  .time-col{flex:0 0 46px;display:flex;flex-direction:column;font-variant-numeric:tabular-nums}
+  .time-col .s{font-size:15px;font-weight:650;letter-spacing:-.2px;line-height:1.25}
+  .time-col .e{font-size:11.5px;color:var(--ink-3);margin-top:2px}
+  .bar{flex:0 0 3px;border-radius:3px;background:var(--accent);align-self:stretch;opacity:.85}
+  .item-body{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+  .item-title{font-size:14.5px;font-weight:600;letter-spacing:-.1px;line-height:1.4;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .item-sub{font-size:12.5px;color:var(--ink-2);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .tag{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+  .tag.gray{background:#f1f3f6;color:var(--ink-3)}
+  .tag.warn{background:#fff4e5;color:var(--warn)}
+  .tag.err{background:#fdeceb;color:var(--err)}
+  .item.now{outline:2px solid var(--accent);outline-offset:-2px}
+  .empty{background:#fff;border-radius:var(--radius);padding:28px 16px;text-align:center;color:var(--ink-3);
+    font-size:13.5px;box-shadow:var(--shadow)}
+  .item.cx{opacity:.92}
+  .item.cx .item-title{color:var(--ink-2)}
+
+  /* ---------- 日历 ---------- */
+  .month-nav{display:flex;align-items:center;gap:10px;margin:2px 0 12px}
+  .month-nav .label{font-size:17px;font-weight:650;flex:1;text-align:center;letter-spacing:-.2px}
+  .month-nav .label span{font-size:11.5px;color:var(--ink-3);font-weight:400;margin-left:6px}
+  .month-nav button{width:32px;height:32px;border-radius:10px;background:#fff;box-shadow:var(--shadow);
+    display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--ink-2)}
+  .month-nav .today-btn{width:auto;padding:0 12px;font-size:12.5px;height:30px;border-radius:15px}
+
+  .cal{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:8px 6px 10px}
+  .cal-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin-bottom:2px}
+  .cal-week span{text-align:center;font-size:11px;color:var(--ink-3);padding:4px 0;min-width:0}
+  .cal-week span.we{color:#c2a3a0}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+  .cell{min-width:0;min-height:66px;border-radius:9px;padding:3px 2px 2px;display:flex;flex-direction:column;
+    align-items:center;gap:2px;background:#fafbfd;text-align:center;position:relative;overflow:hidden}
+  .cell.other{opacity:.32}
+  .cell .num{font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--ink);line-height:1.6;
+    width:22px;height:22px;display:flex;align-items:center;justify-content:center;border-radius:50%}
+  .cell.today .num{background:var(--accent);color:#fff;font-weight:600}
+  .cell.has{background:#f2f4fa}
+  .cell:active{background:#eef0f6}
+  .chip{display:block;width:100%;min-width:0;max-width:100%;font-size:9.5px;line-height:1.35;padding:1px 3px;
+    border-radius:4px;background:var(--accent-soft);color:var(--accent);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chip.g{background:#e9f7ef;color:#0f8b52}
+  .chip.o{background:#fff2e2;color:#c4740a}
+  .more{font-size:9px;color:var(--ink-3)}
+
+  /* ---------- 我的 ---------- */
+  .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+  .row{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line);width:100%;text-align:left}
+  .row:last-child{border-bottom:0}
+  .row .grow{flex:1;min-width:0}
+  .row .t{display:block;font-size:14.5px;font-weight:520}
+  .row .s{display:block;font-size:12px;color:var(--ink-3);margin-top:3px;line-height:1.5;word-break:break-all}
+  .row .chev{color:var(--ink-3);font-size:15px;flex:0 0 auto}
+  .kv{display:flex;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:13.5px}
+  .kv:last-child{border-bottom:0}
+  .kv span:last-child{color:var(--ink-2);text-align:right;word-break:break-all}
+
+  /* ---------- 底部导航 ---------- */
+  nav{position:fixed;left:0;right:0;bottom:0;z-index:30;
+    background:rgba(255,255,255,.94);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+    border-top:1px solid var(--line);display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+  nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;color:var(--ink-3);font-size:10.5px;position:relative}
+  nav button svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  nav button.on{color:var(--accent)}
+  nav .badge{position:absolute;top:3px;right:calc(50% - 20px);min-width:15px;height:15px;padding:0 4px;
+    border-radius:8px;background:var(--err);color:#fff;font-size:9.5px;line-height:15px;text-align:center;font-style:normal}
+
+  /* ---------- 抽屉 ---------- */
+  .sheet-mask{position:fixed;inset:0;background:rgba(12,18,28,.38);opacity:0;pointer-events:none;
+    transition:opacity .22s;z-index:40}
+  .sheet-mask.on{opacity:1;pointer-events:auto}
+  .sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;background:#fff;border-radius:22px 22px 0 0;
+    transform:translateY(102%);transition:transform .26s cubic-bezier(.2,.8,.2,1);
+    max-height:88vh;overflow-y:auto;padding:10px 18px calc(20px + env(safe-area-inset-bottom));
+    box-shadow:0 -12px 40px rgba(12,18,28,.18)}
+  .sheet.on{transform:translateY(0)}
+  .sheet .handle{width:38px;height:4px;border-radius:4px;background:#e3e7ee;margin:2px auto 14px}
+  .sheet h3{margin:0 0 4px;font-size:18px;font-weight:650;letter-spacing:-.2px}
+  .sheet .meta{font-size:13px;color:var(--ink-2);margin-bottom:14px}
+  .field{margin:12px 0}
+  .field label{display:block;font-size:12px;color:var(--ink-3);margin-bottom:5px}
+  .field input,.field textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;
+    background:#fafbfc;outline:none;font-size:14.5px}
+  .field input:focus,.field textarea:focus{border-color:var(--accent);background:#fff}
+  .field-row{display:flex;gap:10px}
+  .field-row>*{flex:1}
+  .btn-row{display:flex;gap:10px;margin-top:18px}
+  .btn{flex:1;padding:12px;border-radius:12px;font-size:14.5px;font-weight:550;text-align:center;
+    background:#f2f4f7;color:var(--ink-2)}
+  .btn.primary{background:var(--accent);color:#fff}
+  .btn.danger{background:#fdeceb;color:var(--err)}
+  .btn:active{opacity:.85}
+  .toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,10px);background:rgba(20,24,31,.92);
+    color:#fff;font-size:13px;padding:9px 16px;border-radius:20px;opacity:0;pointer-events:none;
+    transition:all .2s;z-index:60;max-width:80vw;text-align:center}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+  .hint{font-size:12px;color:var(--ink-3);line-height:1.6;padding:10px 16px 0}
+
+  /* 首次在 Safari 打开的安装引导 */
+  .tip{display:block;background:#fff;border-radius:14px;
+    padding:12px 14px;box-shadow:var(--shadow);font-size:12.5px;color:var(--ink-2);
+    line-height:1.55;margin:2px 0 10px}
+  .tip b{color:var(--ink);font-weight:600}
+  .tip button{display:block;margin:8px 0 0 auto;color:var(--accent);font-weight:600;font-size:12.5px;padding:2px 2px}
+</style>
+</head>
+<body>
+
+<header id="header">
+  <div class="head-row">
+    <div>
+      <div class="head-title" id="headTitle">今日</div>
+      <div class="head-sub" id="headSub">—</div>
+    </div>
+    <button class="icon-btn" id="btnSync" title="立即同步" aria-label="立即同步">
+      <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="main"></main>
+
+<nav>
+  <button data-tab="today" class="on">
+    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>
+    <span>今日</span>
+  </button>
+  <button data-tab="cal">
+    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18M8 14h1M12 14h1M16 14h1M8 18h1M12 18h1"/></svg>
+    <span>日历</span>
+  </button>
+  <button data-tab="cx">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>
+    <span>已取消</span>
+    <i class="badge" id="cxBadge" hidden>0</i>
+  </button>
+  <button data-tab="me">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+    <span>我的</span>
+  </button>
+</nav>
+
+<div class="sheet-mask" id="mask"></div>
+<div class="sheet" id="sheet"><div class="handle"></div><div id="sheetBody"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* ============================================================
+   基础工具
+   ============================================================ */
+const $ = (s, r = document) => r.querySelector(s);
+const WD = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+const WD_SHORT = ["一", "二", "三", "四", "五", "六", "日"];
+
+let state = {
+  tab: "today",
+  boot: null,
+  month: null,
+  cal: null,
+  cx: null,
+  syncing: false,
+  lastSyncAt: 0,
+};
+
+function pad(n){ return String(n).padStart(2, "0"); }
+function iso(d){ return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+function addDays(d, n){ const x = new Date(d); x.setDate(x.getDate()+n); return x; }
+function monthOf(d){ return `${d.getFullYear()}-${pad(d.getMonth()+1)}`; }
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m])); }
+function shortSubject(c){ return (c.classes || "").split("-")[0] || "课"; }
+
+function toast(msg){
+  const el = $("#toast"); el.textContent = msg; el.classList.add("on");
+  clearTimeout(toast._t); toast._t = setTimeout(()=>el.classList.remove("on"), 2000);
+}
+
+/* ============================================================
+   数据层：这个版本没有服务器。
+   课表由 GitHub 上的定时任务每 30 分钟抓一次，写成 data.json；
+   本地的 service worker 与浏览器缓存只负责让它更快打开。
+   下面把原来那套 /api/* 请求"翻译"成对 data.json 的查询，
+   所以上面的渲染代码一行都不用改。
+   ============================================================ */
+async function api(path){
+  const d = state.data || {};
+  if (path.startsWith("/api/bootstrap")) return d;
+  if (path.startsWith("/api/calendar")) {
+    const m = new URLSearchParams(path.split("?")[1] || "").get("month");
+    return buildMonth(m);
+  }
+  if (path.startsWith("/api/cancelled")) {
+    return {total: d.cancelled_count || 0, courses: d.cancelled || []};
+  }
+  const hit = path.match(/^\/api\/courses\/([^/?]+)/);
+  if (hit) {
+    const uid = decodeURIComponent(hit[1]);
+    const c = [].concat(d.courses || [], d.cancelled || []).find(x => x.uid === uid);
+    if (!c) throw new Error("没有这节课");
+    return {course: c, has_override: false, override: {}};
+  }
+  if (path === "/api/sync") return doSync(false);
+  throw new Error("这个版本没有这个接口");
+}
+
+/* 月视图：和服务器版算法一致（周一起始，含上下月尾巴） */
+function buildMonth(month){
+  const d = state.data || {};
+  const now = new Date();
+  const m = month || monthOf(now);
+  const [y, mm] = m.split("-").map(Number);
+  const first = new Date(y, mm - 1, 1);
+  const last = new Date(y, mm, 0);
+  const mondayIdx = dt => (dt.getDay() + 6) % 7;
+  const gridStart = addDays(first, -mondayIdx(first));
+  const gridEnd = addDays(last, 6 - mondayIdx(last));
+  const days = {};
+  (d.courses || []).forEach(c => {
+    const t = new Date(c.date + "T00:00:00");
+    if (t >= gridStart && t <= gridEnd) (days[c.date] = days[c.date] || []).push(c);
+  });
+  return {
+    month: m, first: iso(first), last: iso(last),
+    grid_start: iso(gridStart), grid_end: iso(gridEnd),
+    today: iso(now), days,
+    total: Object.values(days).reduce((n, v) => n + v.length, 0),
+  };
+}
+
+async function loadData(){
+  const r = await fetch("data.json?t=" + Date.now(), {cache: "no-store"});
+  if (!r.ok) throw new Error("取不到 data.json（HTTP " + r.status + "）");
+  const d = await r.json();
+  state.data = d; state.boot = d; state.lastSyncAt = Date.now();
+  try { localStorage.setItem("data-cache", JSON.stringify(d)); } catch (e) {}
+  return d;
+}
+
+function readCache(){
+  try { return JSON.parse(localStorage.getItem("data-cache") || "null"); } catch (e) { return null; }
+}
+
+function whenText(s){
+  if (!s) return "—";
+  const t = new Date(s);
+  if (isNaN(t)) return s;
+  return `${pad(t.getMonth()+1)}-${pad(t.getDate())} ${pad(t.getHours())}:${pad(t.getMinutes())}`;
+}
+
+
+/* ============================================================
+   渲染：今日
+   ============================================================ */
+function renderToday(){
+  const b = state.boot;
+  if (!b) return;
+  const now = new Date();
+  const today = iso(now);
+  const list = (b.today_courses || []);
+
+  let hero;
+  if (b.next) {
+    const begin = new Date(b.next.start_at);
+    const mins = Math.round((begin - now) / 60000);
+    const isToday = iso(begin) === today;
+    const dayDiff = Math.round(
+      (new Date(begin.getFullYear(), begin.getMonth(), begin.getDate()) -
+       new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000
+    );
+    let countText;
+    if (mins <= 0) countText = `<b>进行中</b>`;
+    else if (isToday) countText = mins < 60
+      ? `还有 <b>${mins}</b> 分钟开始`
+      : `还有 <b>${Math.floor(mins/60)}</b> 小时 <b>${mins%60}</b> 分`;
+    else if (dayDiff === 1) countText = `明天 <b>${b.next.start}</b> 开始`;
+    else if (dayDiff === 2) countText = `后天 <b>${b.next.start}</b> 开始`;
+    else countText = `<b>${dayDiff}</b> 天后 · ${WD[begin.getDay()]} ${pad(begin.getMonth()+1)}-${pad(begin.getDate())}`;
+    hero = `
+      <div class="hero">
+        <div class="hero-top"><span>下一节课</span><span>${b.next.start} – ${b.next.end}</span></div>
+        <div class="hero-title">${esc(b.next.title)}</div>
+        <div class="hero-meta">
+          ${b.next.room ? `<span>📍 ${esc(b.next.room)}</span>` : ""}
+          ${b.next.classes ? `<span>🏷 ${esc(b.next.classes)}</span>` : ""}
+        </div>
+        <div class="hero-count">${countText}</div>
+      </div>`;
+  } else {
+    hero = `<div class="hero"><div class="hero-empty">
+        <div class="t">最近没有排课</div>
+        <div class="s">同步之后这里会显示下一节课</div>
+      </div></div>`;
+  }
+
+  const items = list.length
+    ? `<div class="list">${list.map(c => courseItem(c, now)).join("")}</div>`
+    : `<div class="empty">今天没有课。</div>`;
+
+  $("#main").innerHTML = `${installTip()}${hero}${syncStrip()}
+    <div class="sec-title">今天 · ${list.length} 节</div>${items}`;
+  $("#headTitle").textContent = "今日";
+  $("#headSub").textContent = `${WD[now.getDay()]} ${now.getMonth()+1}月${now.getDate()}日`;
+}
+
+/* iOS Safari 首次打开时教一次「添加到主屏幕」，装完就不再出现 */
+function installTip(){
+  try {
+    const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    const standalone = window.navigator.standalone === true ||
+      (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
+    if (!isIOS || standalone) return "";
+    if (localStorage.getItem("install-tip") === "done") return "";
+    return `<div class="tip" id="installTip">
+      <span>点底部的「分享」按钮 → 选<b>「添加到主屏幕」</b>，以后从桌面打开就是 App：全屏、无地址栏、打开自动同步。</span>
+      <button id="tipClose">知道了</button></div>`;
+  } catch (e) { return ""; }
+}
+
+function syncStrip(){
+  if (state.syncing) {
+    return `<div class="strip"><span class="dot warn pulse"></span><span>正在取最新课表…</span></div>`;
+  }
+  const s = state.boot && state.boot.last_sync;
+  if (!s) return `<div class="strip"><span class="dot warn"></span><span>还没取到课表</span>
+    <button class="link" id="stripSync">重试</button></div>`;
+  const when = s.finished_at || s.started_at;
+  const label = whenText(when);
+  if (s.status === "error") {
+    return `<div class="strip"><span class="dot err"></span><span>上次同步失败 · ${label}</span>
+      <button class="link" id="stripSync">重试</button></div>`;
+  }
+  return `<div class="strip"><span class="dot"></span><span>课表更新于 ${label} · ${s.message || ""}</span>
+    <button class="link" id="stripSync">刷新</button></div>`;
+}
+
+function courseItem(c, now){
+  const begin = new Date(c.start_at), end = new Date(c.end_at);
+  const live = now >= begin && now <= end;
+  const done = now > end;
+  const cancelled = c.status === "cancelled";
+  const flags = (c.overridden && c.overridden.length) ? `<span class="tag warn">已手动调整</span>` : "";
+  const cxFlag = cancelled ? `<span class="tag err">${/无法授课/.test(c.note||"") ? "无法授课" : "已取消"}</span>` : "";
+  return `
+  <button class="item${live && !cancelled ? " now" : ""}${cancelled ? " cx" : ""}" data-uid="${c.uid}" style="${done ? "opacity:.6" : ""}">
+    <span class="time-col"><span class="s">${c.start}</span><span class="e">${c.end}</span></span>
+    <span class="bar" style="background:${cancelled ? "var(--err)" : (live ? "var(--ok)" : "var(--accent)")}"></span>
+    <span class="item-body">
+      <span class="item-title">${esc(c.title)}</span>
+      <span class="item-sub">
+        ${c.classes ? `<span class="tag">${esc(c.classes)}</span>` : ""}
+        ${c.room ? `<span>${esc(c.room)}</span>` : ""}
+        ${flags}${cxFlag}
+      </span>
+    </span>
+  </button>`;
+}
+
+/* ============================================================
+   渲染：日历（月视图）
+   ============================================================ */
+async function loadMonth(month){
+  if (month) state.month = month;
+  if (!state.month) state.month = monthOf(new Date());
+  const data = await api(`/api/calendar?month=${state.month}`);
+  state.cal = data;
+  renderCalendar();
+}
+
+function renderCalendar(){
+  const cal = state.cal;
+  if (!cal) return;
+  const [y, m] = cal.month.split("-").map(Number);
+  const start = new Date(cal.grid_start + "T00:00:00");
+  const end = new Date(cal.grid_end + "T00:00:00");
+  const todayStr = iso(new Date());
+  // 本月（不含格子里的上月/下月尾巴）一共有多少节
+  const monthTotal = Object.keys(cal.days).filter(k => k.startsWith(cal.month))
+    .reduce((n, k) => n + cal.days[k].length, 0);
+
+  let cells = "";
+  for (let d = new Date(start); d <= end; d = addDays(d, 1)) {
+    const key = iso(d);
+    const list = cal.days[key] || [];
+    const classes = ["cell"];
+    if (monthOf(d) !== cal.month) classes.push("other");
+    if (key === todayStr) classes.push("today");
+    if (list.length) classes.push("has");
+
+    let chips = list.slice(0, 3).map(c => {
+      const kind = /讲座|直播|公开课/.test(c.title) ? "o" : (/面试|试讲|答辩/.test(c.classes || "") ? "g" : "");
+      return `<span class="chip ${kind}">${c.start}</span>`;
+    }).join("");
+    if (list.length > 3) chips += `<span class="more">+${list.length - 3}</span>`;
+
+    cells += `<button class="${classes.join(" ")}" data-day="${key}">
+      <span class="num">${d.getDate()}</span>${chips}</button>`;
+  }
+
+  $("#main").innerHTML = `
+    <div class="month-nav">
+      <button data-mv="-1">‹</button>
+      <span class="label">${y}年${m}月<span>${monthTotal} 节</span></span>
+      <button class="today-btn" data-today="1">今天</button>
+      <button data-mv="1">›</button>
+    </div>
+    <div class="cal">
+      <div class="cal-week">${WD_SHORT.map((w,i)=>`<span class="${i>=5?"we":""}">${w}</span>`).join("")}</div>
+      <div class="cal-grid">${cells}</div>
+    </div>
+    ${syncStrip()}
+    <div class="hint" style="padding-left:2px">点某一天看当天课表；浅色的是上/下月的日子。</div>`;
+
+  $("#headTitle").textContent = "日历";
+  $("#headSub").textContent = `${y}年${m}月 · 共 ${monthTotal} 节`;
+}
+
+async function openDay(key){
+  const list = (state.cal && state.cal.days[key]) || [];
+  const d = new Date(key + "T00:00:00");
+  showSheet(true);
+  $("#sheetBody").innerHTML = list.length
+    ? `<h3>${d.getMonth()+1}月${d.getDate()}日 ${WD[d.getDay()]}</h3>
+       <div class="meta">${list.length} 节课</div>
+       <div class="list">${list.map(c => courseItem(c, new Date())).join("")}</div>`
+    : `<h3>${d.getMonth()+1}月${d.getDate()}日 ${WD[d.getDay()]}</h3><div class="meta">这天没有课</div>`;
+}
+
+/* ============================================================
+   渲染：已取消
+   ============================================================ */
+async function loadCancelled(){
+  const data = await api("/api/cancelled?limit=300");
+  state.cx = data;
+  renderCancelled();
+}
+
+function renderCancelled(){
+  const data = state.cx || {courses: [], total: 0};
+  const groups = {};
+  data.courses.forEach(c => {
+    const k = c.date.slice(0, 7);
+    (groups[k] = groups[k] || []).push(c);
+  });
+
+  let html = "";
+  if (!data.courses.length) {
+    html = `<div class="empty">没有被取消的课 🎉</div>`;
+  } else {
+    Object.keys(groups).sort().reverse().forEach(k => {
+      const [y, m] = k.split("-");
+      const rows = groups[k].slice().sort((a, b) =>
+        (a.date + a.start).localeCompare(b.date + b.start));
+      html += `<div class="sec-title">${y}年${Number(m)}月 · ${rows.length} 节</div>
+        <div class="list">${rows.map(c => courseItem(c, new Date())).join("")}</div>`;
+    });
+  }
+
+  $("#main").innerHTML = `
+    <div class="hint" style="padding:2px 2px 10px">这里只放系统里已取消 / 无法授课的课，正常课表里不会出现它们。</div>
+    ${html}${syncStrip()}`;
+  $("#headTitle").textContent = "已取消";
+  $("#headSub").textContent = `共 ${data.total} 节`;
+
+  const badge = $("#cxBadge");
+  badge.textContent = data.total > 99 ? "99+" : data.total;
+  badge.hidden = data.total === 0;
+}
+
+/* ============================================================
+   渲染：我的
+   ============================================================ */
+function feedUrl(){
+  const b = state.boot || {};
+  return b.feed_file ? new URL(b.feed_file, location.href).href : "";
+}
+function exportUrl(){
+  const b = state.boot || {};
+  return b.export_file ? new URL(b.export_file, location.href).href : "";
+}
+
+function renderMe(){
+  const b = state.boot || {};
+  const changed = b.recent_changes || [];
+
+  $("#main").innerHTML = `
+    <div class="sec-title">日历互通</div>
+    <div class="card">
+      <button class="row" id="rowFeed">
+        <span class="grow"><span class="t">订阅日历链接</span>
+          <span class="s">复制后到 iPhone「设置 → 日历 → 账户 → 添加账户 → 其他 → 添加已订阅的日历」粘贴，课表一变日历自己跟</span></span>
+        <span class="chev">›</span>
+      </button>
+      <button class="row" id="rowExport">
+        <span class="grow"><span class="t">导入提醒版日历</span>
+          <span class="s">下载 .ics 导入系统日历，每个事件自带提前 ${b.reminder_minutes || 30} 分钟提醒（iPhone 上最可靠的响铃方式）</span></span>
+        <span class="chev">›</span>
+      </button>
+    </div>
+
+    <div class="sec-title">数据</div>
+    <div class="card">
+      <div class="kv"><span>数据来源</span><span>中公 MIS 排课系统</span></div>
+      <div class="kv"><span>课表更新于</span><span>${whenText(b.generated_at)}</span></div>
+      <div class="kv"><span>课表规模</span><span>${(b.stats && b.stats.total) || 0} 节课</span></div>
+      <div class="kv"><span>已取消</span><span>${b.cancelled_count || 0} 节（单独查看）</span></div>
+      <button class="row" id="rowSyncNow"><span class="grow"><span class="t">立即更新</span>
+        <span class="s">课表由 GitHub 每 30 分钟自动抓一次；这里可以马上拉一次最新的</span></span><span class="chev">›</span></button>
+    </div>
+
+    <div class="sec-title">最近变动</div>
+    <div class="card">
+      ${changed.length
+        ? changed.slice(0,8).map(c => {
+            const label = ({new:"新增", changed:"调课", cancelled:"停课"})[c.change_type] || "变动";
+            const cls = c.change_type === "new" ? "gray" : (c.change_type === "cancelled" ? "warn" : "");
+            return `<div class="kv"><span><span class="tag ${cls}">${label}</span> ${esc(c.title)}
+              <br><span style="color:var(--ink-3);font-size:12px">${esc(c.detail)}</span></span>
+              <span style="font-size:12px;color:var(--ink-3)">${(c.at||"").slice(5,16).replace("T"," ")}</span></div>`;
+          }).join("")
+        : `<div class="kv"><span>还没有变动记录</span><span></span></div>`}
+    </div>
+    <div class="hint">这一版没有服务器：课表在 GitHub 上定时抓取后变成静态文件，所以你电脑关机也能看。</div>
+  `;
+  $("#headTitle").textContent = "我的";
+  $("#headSub").textContent = "日历 · 数据 · 变动";
+}
+
+/* ============================================================
+   详情抽屉
+   ============================================================ */
+async function openDetail(uid){
+  $("#sheetBody").innerHTML = `<div class="empty">载入中…</div>`;
+  showSheet(true);
+  try {
+    const d = await api(`/api/courses/${encodeURIComponent(uid)}`);
+    const c = d.course;
+    const begin = new Date(c.start_at);
+    const cancelled = c.status === "cancelled";
+    const rows = [
+      ["日期", `${WD[begin.getDay()]} ${begin.getMonth()+1}月${begin.getDate()}日`],
+      ["时间", `${c.start} – ${c.end}`],
+      ["教室 / 地点", c.room || "—"],
+      ["科目", c.classes || "—"],
+      ["教师", c.teacher || "—"],
+      ["备注", c.note || "—"],
+    ];
+    $("#sheetBody").innerHTML = `
+      <h3>${esc(c.title)}</h3>
+      <div class="meta">${cancelled ? "已取消 · 不会出现在日历和今日里" : "来自公司排课系统"}</div>
+      <div class="card" style="box-shadow:none;border:1px solid var(--line)">
+        ${rows.map(([k, v]) => `<div class="kv"><span>${k}</span><span style="text-align:right;max-width:64%">${esc(v)}</span></div>`).join("")}
+      </div>
+      <div class="hint" style="padding-left:0">这一版是只读的：内容就是公司系统里的排课。要调时间或换教室，请在 MIS 里改，这里 30 分钟内自动跟上。</div>`;
+  } catch (e) {
+    $("#sheetBody").innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+
+function showSheet(on){
+  $("#mask").classList.toggle("on", on);
+  $("#sheet").classList.toggle("on", on);
+}
+
+/* ============================================================
+   交互
+   ============================================================ */
+document.addEventListener("click", ev => {
+  const tabBtn = ev.target.closest("nav button");
+  if (tabBtn) { switchTab(tabBtn.dataset.tab); return; }
+
+  const item = ev.target.closest(".item");
+  if (item && item.dataset.uid) { openDetail(item.dataset.uid); return; }
+
+  const mv = ev.target.closest("[data-mv]");
+  if (mv && state.month) {
+    const [y, m] = state.month.split("-").map(Number);
+    const d = new Date(y, m - 1 + Number(mv.dataset.mv), 1);
+    loadMonth(monthOf(d)).catch(e => toast(e.message));
+    return;
+  }
+  if (ev.target.closest("[data-today]")) {
+    loadMonth(monthOf(new Date())).catch(e => toast(e.message));
+    return;
+  }
+
+  const day = ev.target.closest("[data-day]");
+  if (day) { openDay(day.dataset.day); return; }
+
+  if (ev.target.id === "stripSync") { doSync(); return; }
+  if (ev.target.id === "tipClose") {
+    try { localStorage.setItem("install-tip", "done"); } catch (e) {}
+    const el = $("#installTip"); if (el) el.remove();
+    return;
+  }
+  if (ev.target.closest("#btnSync")) { doSync(); return; }
+  if (ev.target.closest("#rowSyncNow")) { doSync(); return; }
+
+  if (ev.target.closest("#rowFeed")) {
+    const u = feedUrl();
+    if (!u) { toast("还没生成订阅文件"); return; }
+    copyText(u, "订阅链接已复制，去 iPhone 日历里粘贴");
+    return;
+  }
+  if (ev.target.closest("#rowExport")) {
+    const u = exportUrl();
+    if (!u) { toast("还没生成导入文件"); return; }
+    location.href = u;
+    return;
+  }
+});
+
+$("#mask").onclick = () => showSheet(false);
+
+function switchTab(tab){
+  state.tab = tab;
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  if (tab === "today") renderToday();
+  else if (tab === "cal") {
+    loadMonth().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+  } else if (tab === "cx") {
+    loadCancelled().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+  } else renderMe();
+  window.scrollTo({top:0});
+}
+
+async function doSync(silent){
+  if (state.syncing) return;
+  state.syncing = true;
+  if (!silent) toast("正在取最新课表…");
+  if (state.tab === "today") renderToday();
+  const before = (state.boot && state.boot.generated_at) || "";
+  try {
+    const d = await loadData();
+    if (!silent) {
+      const t = whenText(d.generated_at);
+      toast(d.generated_at !== before ? `已更新 · ${t}` : `已是最新 · ${t}`);
+    }
+  } catch (e) {
+    if (!silent) toast("取不到最新数据：" + e.message);
+  } finally {
+    state.syncing = false;
+    refreshAll();
+  }
+}
+
+async function copyText(text, okMsg){
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(okMsg || "已复制");
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); ta.remove();
+    toast(okMsg || "已复制");
+  }
+}
+
+window.addEventListener("scroll", () => {
+  $("#header").classList.toggle("scrolled", window.scrollY > 4);
+}, {passive:true});
+
+/* ============================================================
+   启动：打开即同步
+   ============================================================ */
+async function refreshAll(){
+  state.boot = state.data || {};
+  if (state.tab === "today") renderToday();
+  else if (state.tab === "cal") await loadMonth();
+  else if (state.tab === "cx") await loadCancelled();
+  else if (state.tab === "me") renderMe();
+  updateBadge();
+}
+
+function updateBadge(){
+  const badge = $("#cxBadge");
+  const n = (state.boot && state.boot.cancelled_count) || 0;
+  badge.textContent = n > 99 ? "99+" : n;
+  badge.hidden = n === 0;
+}
+
+async function boot(){
+  state.month = monthOf(new Date());
+  const wanted = new URLSearchParams(location.search).get("tab");
+  state.tab = ["today", "cal", "cx", "me"].includes(wanted) ? wanted : "today";
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === state.tab));
+
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+
+  let offline = false;
+  try {
+    await loadData();
+  } catch (e) {
+    const cached = readCache();
+    if (!cached) {
+      $("#headTitle").textContent = "课表";
+      $("#headSub").textContent = "";
+      $("#main").innerHTML = `<div class="empty">还没取到课表数据。<br>换个网络再打开试试（${esc(e.message)}）</div>`;
+      return;
+    }
+    state.data = cached; state.boot = cached;
+    offline = true;
+  }
+
+  if (state.tab === "today") renderToday();
+  else if (state.tab === "cal") loadMonth().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+  else if (state.tab === "cx") loadCancelled().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+  else renderMe();
+  updateBadge();
+  if (offline) toast("离线：显示的是上次取到的课表");
+}
+
+/* 从后台切回前台，超过 2 分钟就再拉一次最新数据 */
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (Date.now() - (state.lastSyncAt || 0) > 120000) doSync(true);
+});
+
+// 每分钟刷新「还有多久上课」
+setInterval(() => { if (state.tab === "today" && state.boot) renderToday(); }, 60000);
+
+boot();
+</script>
+</body>
+</html>

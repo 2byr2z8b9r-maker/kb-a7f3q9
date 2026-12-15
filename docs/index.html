@@ -79,6 +79,26 @@
   .dot.err{background:var(--err)} .dot.warn{background:var(--warn)}
   .dot.pulse{animation:pulse 1.2s ease-in-out infinite}
   @keyframes pulse{50%{opacity:.25}}
+
+  /* ---------- 更新令牌弹窗 ---------- */
+  .tdl-mask{position:fixed;inset:0;z-index:60;background:rgba(17,20,32,.42);
+    display:flex;align-items:center;justify-content:center;padding:24px;
+    backdrop-filter:saturate(150%) blur(6px);-webkit-backdrop-filter:saturate(150%) blur(6px)}
+  .tdl-card{width:100%;max-width:330px;background:var(--card);border-radius:18px;padding:18px 18px 14px;
+    box-shadow:0 18px 44px rgba(17,20,32,.28)}
+  .tdl-t{font-size:15.5px;font-weight:600;color:var(--ink)}
+  .tdl-s{font-size:12.5px;line-height:1.6;color:var(--ink-3);margin-top:6px}
+  .tdl-err{margin-top:9px;padding:8px 10px;border-radius:10px;background:rgba(232,70,70,.08);
+    color:var(--err);font-size:12px;line-height:1.5}
+  .tdl-card input{width:100%;margin-top:12px;height:40px;border-radius:11px;border:1px solid rgba(17,20,32,.14);
+    background:#fff;padding:0 12px;font-size:13px;color:var(--ink);outline:none}
+  .tdl-card input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(74,92,245,.12)}
+  .tdl-hint{margin-top:9px;font-size:11.5px;line-height:1.55;color:var(--ink-3)}
+  .tdl-row{display:flex;gap:9px;margin-top:14px}
+  .tdl-btn{flex:1;height:38px;border:0;border-radius:11px;background:var(--accent);color:#fff;
+    font-size:13.5px;font-weight:600}
+  .tdl-btn.ghost{background:rgba(17,20,32,.06);color:var(--ink-2);font-weight:500}
+
   .strip .link{margin-left:auto;color:var(--accent);font-weight:500}
 
   /* ---------- 列表 ---------- */
@@ -289,7 +309,7 @@ async function api(path){
     if (!c) throw new Error("没有这节课");
     return {course: c, has_override: false, override: {}};
   }
-  if (path === "/api/sync") return doSync(false);
+  if (path === "/api/sync") return doSync();
   throw new Error("这个版本没有这个接口");
 }
 
@@ -422,7 +442,9 @@ function installTip(){
 
 function syncStrip(){
   if (state.syncing) {
-    return `<div class="strip"><span class="dot warn pulse"></span><span>正在取最新课表…</span></div>`;
+    const secs = Math.max(0, Math.round((Date.now() - wait.startedAt) / 1000));
+    return `<div class="strip"><span class="dot warn pulse"></span><span>更新中 · 正在让 GitHub 抓最新课表（${secs}s）</span>
+      <button class="link" id="stripCancel">取消等待</button></div>`;
   }
   const s = state.boot && state.boot.last_sync;
   if (!s) return `<div class="strip"><span class="dot warn"></span><span>还没取到课表</span>
@@ -611,7 +633,7 @@ function renderMe(){
       <div class="kv"><span>课表规模</span><span>${(b.stats && b.stats.total) || 0} 节课</span></div>
       <div class="kv"><span>已取消</span><span>${b.cancelled_count || 0} 节（单独查看）</span></div>
       <button class="row" id="rowSyncNow"><span class="grow"><span class="t">立即更新</span>
-        <span class="s">课表由 GitHub 每 30 分钟自动抓一次；这里可以马上拉一次最新的</span></span><span class="chev">›</span></button>
+        <span class="s">点一下会立刻让 GitHub 去中公抓一次（手动刷新不受 9–18 点限制）；更新令牌只存这台设备</span></span><span class="chev">›</span></button>
     </div>
 
     <div class="sec-title">最近变动</div>
@@ -694,6 +716,7 @@ document.addEventListener("click", ev => {
   if (day) { openDay(day.dataset.day); return; }
 
   if (ev.target.id === "stripSync") { doSync(); return; }
+  if (ev.target.id === "stripCancel") { cancelWait("已取消等待，抓取任务仍在后台跑"); return; }
   if (ev.target.id === "tipClose") {
     try { localStorage.setItem("install-tip", "done"); } catch (e) {}
     const el = $("#installTip"); if (el) el.remove();
@@ -730,24 +753,207 @@ function switchTab(tab){
   window.scrollTo({top:0});
 }
 
-async function doSync(silent){
-  if (state.syncing) return;
-  state.syncing = true;
-  if (!silent) toast("正在取最新课表…");
-  if (state.tab === "today") renderToday();
-  const before = (state.boot && state.boot.generated_at) || "";
+/* ============================================================
+   手动刷新：真的让 MIS 抓一次
+   纯净态页面自己跑不了 Python，所以点刷新 = 通过 GitHub API 触发
+   仓库里的 sync.yml，再把新生成的 data.json 等回来。
+   令牌只存在这台设备的 localStorage，不写进网页、不进仓库、不进 data.json。
+   ============================================================ */
+const GH_REPO = "2byr2z8b9r-maker/kb-a7f3q9";
+const GH_WORKFLOW = "sync.yml";
+const TOKEN_KEY = "kb-gh-token";
+const DISPATCH_KEY = "kb-last-dispatch";
+const COOLDOWN_MS = 2 * 60 * 1000;        // 2 分钟冷却，避免连点刷出一堆运行
+const SOFT_MS = 3 * 60 * 1000;            // 3 分钟先说一句「已在后台」
+const HARD_MS = 5 * 60 * 1000;            // 之后继续跟进，最长 5 分钟
+
+const wait = { on: false, token: "", baseline: "", startedAt: 0, timer: null, soft: false };
+
+function storedToken(){ try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
+function saveToken(v){
+  try { v ? localStorage.setItem(TOKEN_KEY, v) : localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+}
+
+/* 令牌输入框：密码框、不回显、不打印到 console 或页面 */
+function askToken(errMsg){
+  return new Promise(resolve => {
+    const old = $("#tokenDlg"); if (old) old.remove();
+    const wrap = document.createElement("div");
+    wrap.id = "tokenDlg";
+    wrap.className = "tdl-mask";
+    wrap.innerHTML = `
+      <div class="tdl-card">
+        <div class="tdl-t">需要一次更新令牌</div>
+        <div class="tdl-s">这个页面是纯静态的，点刷新要借一次 GitHub 授权去跑抓取任务。
+          令牌只保存在这台设备的浏览器里，不会写进网页，也不会进仓库。</div>
+        ${errMsg ? `<div class="tdl-err">${esc(errMsg)}</div>` : ""}
+        <input id="tokenInput" type="password" autocomplete="off" autocapitalize="off"
+               spellcheck="false" placeholder="github_pat_…" />
+        <div class="tdl-hint">GitHub → Settings → Developer settings → Fine-grained tokens：
+          只勾 kb-a7f3q9 一个仓库；权限给 Actions 读写、Contents 只读、Metadata 只读。</div>
+        <div class="tdl-row">
+          <button class="tdl-btn ghost" id="tokenCancel">取消</button>
+          <button class="tdl-btn" id="tokenOk">保存并刷新</button>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+    const input = $("#tokenInput");
+    setTimeout(() => input.focus(), 30);
+    const close = v => { wrap.remove(); resolve(v); };
+    $("#tokenCancel").onclick = () => close(null);
+    $("#tokenOk").onclick = () => {
+      const v = (input.value || "").trim();
+      if (!v) { input.focus(); return; }
+      close(v);
+    };
+    input.addEventListener("keydown", e => { if (e.key === "Enter") $("#tokenOk").click(); });
+    wrap.addEventListener("click", e => { if (e.target === wrap) close(null); });
+  });
+}
+
+async function dispatchSync(token){
+  let r;
   try {
-    const d = await loadData();
-    if (!silent) {
-      const t = whenText(d.generated_at);
-      toast(d.generated_at !== before ? `已更新 · ${t}` : `已是最新 · ${t}`);
-    }
+    r = await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/${GH_WORKFLOW}/dispatches`, {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + token,
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ ref: "main" }),
+    });
   } catch (e) {
-    if (!silent) toast("取不到最新数据：" + e.message);
-  } finally {
-    state.syncing = false;
-    refreshAll();
+    return { ok: false, kind: "network" };
   }
+  return { ok: r.status === 204, status: r.status };
+}
+
+/* 本次触发对应的运行状态：区分「跑完但课表没变」和「还在跑」 */
+async function runState(token, sinceMs){
+  try {
+    const r = await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/${GH_WORKFLOW}/runs?per_page=5`, {
+      headers: {
+        "Authorization": "Bearer " + token,
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const list = (j && j.workflow_runs) || [];
+    return list.find(x => new Date(x.created_at).getTime() >= sinceMs - 60000) || null;
+  } catch (e) { return null; }
+}
+
+function markSyncUI(){
+  const btn = $("#btnSync");
+  if (btn) btn.classList.toggle("spin", !!state.syncing);
+  const strip = $("#main .strip");
+  if (strip) strip.outerHTML = syncStrip();
+}
+
+function stopWaiting(){ if (wait.timer) { clearInterval(wait.timer); wait.timer = null; } }
+
+function cancelWait(msg){
+  stopWaiting();
+  state.syncing = false;
+  wait.on = false;
+  markSyncUI();
+  if (msg) toast(msg);
+}
+
+async function doSync(){
+  // 正在等结果时再点一下 = 取消等待（GitHub 那边照跑，不影响）
+  if (state.syncing) { cancelWait("已取消等待，抓取任务仍在后台跑"); return; }
+
+  let last = 0;
+  try { last = Number(localStorage.getItem(DISPATCH_KEY) || 0) || 0; } catch (e) {}
+  const left = Math.ceil((COOLDOWN_MS - (Date.now() - last)) / 1000);
+  if (left > 0) {
+    toast(`刚触发过，${left} 秒后再点`);
+    loadData().then(refreshAll).catch(() => {});
+    return;
+  }
+
+  let token = storedToken();
+  if (!token) {
+    token = await askToken("");
+    if (!token) return;
+    saveToken(token);
+  }
+
+  state.syncing = true;
+  wait.on = true; wait.token = token; wait.startedAt = Date.now(); wait.soft = false;
+  wait.baseline = (state.boot && state.boot.generated_at) || "";
+  markSyncUI();
+  if (state.tab === "today") renderToday();
+
+  const res = await dispatchSync(token);
+
+  if (!res.ok) {
+    cancelWait();
+    if (res.kind === "network") { toast("网络异常，检查网络后再试一次"); return; }
+    if (res.status === 401 || res.status === 403) {
+      saveToken("");
+      const again = await askToken("这个令牌无效，或者没有该仓库的 Actions 权限。已从本机清除，请重新填写");
+      if (again) { saveToken(again); return doSync(); }
+      toast("令牌无效，已从本机清除");
+      return;
+    }
+    if (res.status === 404) { toast("仓库里找不到 sync.yml 这个工作流"); return; }
+    toast(`触发失败（HTTP ${res.status}），稍后再试`);
+    return;
+  }
+
+  try { localStorage.setItem(DISPATCH_KEY, String(Date.now())); } catch (e) {}
+  toast("已触发抓取，正在等新数据…");
+  wait.timer = setInterval(pollTick, 5000);
+  pollTick();
+}
+
+async function pollTick(){
+  if (!wait.on) return;
+  const elapsed = Date.now() - wait.startedAt;
+
+  if (elapsed > HARD_MS) { cancelWait("这次没等到结果，稍后打开页面会自动拉最新"); return; }
+  if (elapsed > SOFT_MS && !wait.soft) {
+    wait.soft = true;
+    toast("已在后台触发，稍后自动刷新，页面会自己跟进");
+  }
+
+  // 1) data.json 变了 → 抓取结果已经上线
+  try {
+    const r = await fetch("data.json?t=" + Date.now(), {cache: "no-store"});
+    if (r.ok) {
+      const d = await r.json();
+      if (d && d.generated_at && d.generated_at !== wait.baseline) {
+        state.data = d; state.boot = d; state.lastSyncAt = Date.now();
+        try { localStorage.setItem("data-cache", JSON.stringify(d)); } catch (e) {}
+        cancelWait();
+        await refreshAll();
+        toast(`已更新 · 抓取于 ${whenText(d.generated_at)}`);
+        return;
+      }
+    }
+  } catch (e) { /* 网络抖动，下一轮再试 */ }
+
+  // 2) 课表没变时，看这次运行是否已跑完（跑完没变化也是正常结果）
+  const run = await runState(wait.token, wait.startedAt);
+  if (run && run.status === "completed") {
+    if (run.conclusion === "success") {
+      const d = await loadData().catch(() => null);
+      cancelWait();
+      await refreshAll();
+      toast(`抓取完成 · 课表没有变化${d ? " · 数据生成于 " + whenText(d.generated_at) : ""}`);
+    } else {
+      cancelWait(`抓取任务失败了（${run.conclusion || "未知原因"}），可去 GitHub Actions 看日志`);
+    }
+    return;
+  }
+
+  markSyncUI();
 }
 
 async function copyText(text, okMsg){
@@ -819,7 +1025,7 @@ async function boot(){
 /* 从后台切回前台，超过 2 分钟就再拉一次最新数据 */
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
-  if (Date.now() - (state.lastSyncAt || 0) > 120000) doSync(true);
+  if (Date.now() - (state.lastSyncAt || 0) > 120000) loadData().then(refreshAll).catch(() => {});
 });
 
 // 每分钟刷新「还有多久上课」

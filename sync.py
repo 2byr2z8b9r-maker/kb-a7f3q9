@@ -142,6 +142,80 @@ def merge_courses(
     return active, cancelled
 
 
+DEDUPE_FIELDS = ("title", "start_at", "end_at", "room")
+
+
+def _dedupe_key(c: dict[str, Any]) -> tuple[str, str, str, str]:
+    """内容键：同一节课换个 ext_id 也算同一节。时间统一到东八区再比，避免 +00:00/+08:00 写法差异。"""
+    def norm_t(v: Any) -> str:
+        try:
+            return datetime.fromisoformat(str(v)).astimezone(TZ).strftime("%Y-%m-%dT%H:%M")
+        except (TypeError, ValueError):
+            return str(v or "")
+
+    return (
+        (c.get("title") or "").strip(),
+        norm_t(c.get("start_at")),
+        norm_t(c.get("end_at")),
+        (c.get("room") or "").strip(),
+    )
+
+
+def dedupe_courses(
+    items: dict[str, dict[str, Any]], label: str
+) -> tuple[dict[str, dict[str, Any]], int]:
+    """uid 之外的兜底去重：MIS 用新 ext_id 重新返回同一节课时，折叠成一条。
+
+    保守原则：
+    - 只有「persisted 历史记录」与「本次新抓到的记录」撞同一内容键时才合并，
+      保留本次新抓的那条（状态、备注更新），丢掉 persisted 那条；
+    - 两条都是本次同一批抓到的（ext_id 不同）→ 不自动合并，只打印警告，避免误删真正并行的课；
+    - 两条都是 persisted → 属于历史遗留重复，同样折叠成一条。
+
+    未与任何新记录撞键的 persisted 课不受影响，历史保留逻辑照旧生效。
+    """
+    groups: dict[tuple[str, str, str, str], list[dict[str, Any]]] = {}
+    for c in items.values():
+        groups.setdefault(_dedupe_key(c), []).append(c)
+
+    out: dict[str, dict[str, Any]] = {}
+    dropped = 0
+    for key, group in groups.items():
+        if len(group) == 1:
+            out[group[0]["uid"]] = group[0]
+            continue
+
+        fresh = [c for c in group if not c.get("persisted")]
+        kept = [c for c in group if c.get("persisted")]
+
+        if fresh and kept:
+            winner = fresh[0]
+            out[winner["uid"]] = winner
+            for c in group:
+                if c["uid"] != winner["uid"]:
+                    dropped += 1
+                    print(f"::notice::[{label}] 同一节课换了 id，折叠重复："
+                          f"丢 {c['uid']}（persisted）· 留 {winner['uid']} · "
+                          f"{key[0][:30]} {key[1]} · {key[3][:20]}")
+        elif len(fresh) > 1:
+            # 同一批抓到的重复：不自动合并，只提示，避免误删真正并行的课
+            for c in group:
+                out[c["uid"]] = c
+            print(f"::warning::[{label}] 本次抓取内部出现内容相同的 {len(fresh)} 条（未自动合并，请人工确认）："
+                  f"{key[0][:30]} {key[1]} · {[c['uid'] for c in fresh]}")
+        else:
+            # 全是历史保留的重复：折叠成一条
+            winner = kept[0]
+            out[winner["uid"]] = winner
+            for c in group:
+                if c["uid"] != winner["uid"]:
+                    dropped += 1
+                    print(f"::notice::[{label}] 历史保留课重复，折叠：丢 {c['uid']} · 留 {winner['uid']} · "
+                          f"{key[0][:30]} {key[1]}")
+
+    return out, dropped
+
+
 async def fetch_all() -> list[dict[str, Any]]:
     user = (os.environ.get("MIS_USER") or "").strip()
     pwd = (os.environ.get("MIS_PASS") or "").strip()
@@ -158,6 +232,7 @@ async def fetch_all() -> list[dict[str, Any]]:
     for c in raw:
         item = c.to_out()
         item["source"] = "offcn"
+        item["persisted"] = False          # 本次新抓到的，供去重区分历史保留课
         rows.append(item)
     if not rows:
         die("一节课都没抓到，页面结构可能变了")
@@ -177,6 +252,8 @@ def main() -> None:
 
     old = load_old()
     active_map, cancelled_map = merge_courses(old, rows)
+    active_map, dropped_active = dedupe_courses(active_map, "正常课表")
+    cancelled_map, dropped_cancelled = dedupe_courses(cancelled_map, "已取消")
 
     active = sorted(active_map.values(), key=lambda r: r["start_at"])
     cancelled = sorted(cancelled_map.values(), key=lambda r: r["start_at"], reverse=True)
@@ -210,7 +287,8 @@ def main() -> None:
         "cancelled_count": len(cancelled),
         "recent_changes": changes,
         "stats": {"total": len(active) + len(cancelled), "active": len(active),
-                  "cancelled": len(cancelled), "persisted": sum(1 for c in active if c.get("persisted"))},
+                  "cancelled": len(cancelled), "persisted": sum(1 for c in active if c.get("persisted")),
+                  "deduped": dropped_active + dropped_cancelled},
         "last_sync": {
             "started_at": now_label,
             "finished_at": now_label,
@@ -263,7 +341,7 @@ def main() -> None:
     persisted = sum(1 for c in active if c.get("persisted"))
     print(f"已生成：正常 {len(active)} 节（其中历史保留 {persisted}）/ 已取消 {len(cancelled)} 节；"
           f"订阅 {len(feed_courses)} 事件、导入 {len(export_courses)} 事件；"
-          f"变动 {len(changes)} 条")
+          f"变动 {len(changes)} 条；内容重复折叠 {dropped_active + dropped_cancelled} 条")
 
 
 if __name__ == "__main__":

@@ -383,7 +383,7 @@ function courseMinutes(c){
   if (isNaN(s) || isNaN(e)) return 0;
   return Math.max(0, Math.round((e - s) / 60000));
 }
-/* 课时口径：总时长（分钟）→ 小时 → ÷6；
+/* 课时口径：Σ分钟 ÷ 60 ÷ 6 = Σ分钟 ÷ 360（每天已按 9 小时封顶）；
    除不尽四舍五入保留两位小数（28.92 课时），除得尽就显示整数（30 课时）。 */
 function formatCredits(minutes){
   const v = (minutes / 60) / 6;              // 课时数
@@ -552,10 +552,15 @@ function renderCalendar(){
   const start = new Date(cal.grid_start + "T00:00:00");
   const end = new Date(cal.grid_end + "T00:00:00");
   const todayStr = iso(new Date());
-  // 本月（不含格子里的上月/下月尾巴）累计课时：每节课按下课时间 − 上课时间计
+  /* 本月课时（不含格子里的上月/下月尾巴）：
+     每节课时长 = 下课 − 上课，先按自然日累计，再对每天封顶 9 小时（540 分钟），
+     最后 Σ分钟 ÷ 360 = 课时。封顶只影响这个统计口径，不改任何课程、不影响格子里显示的上课时间。 */
+  const DAY_CAP_MIN = 540;
   let monthMinutes = 0;
   Object.keys(cal.days).filter(k => k.startsWith(cal.month)).forEach(k => {
-    cal.days[k].forEach(c => { monthMinutes += courseMinutes(c); });
+    let dayMin = 0;
+    cal.days[k].forEach(c => { dayMin += courseMinutes(c); });
+    monthMinutes += Math.min(dayMin, DAY_CAP_MIN);
   });
   const monthCreditsText = formatCredits(monthMinutes);
 

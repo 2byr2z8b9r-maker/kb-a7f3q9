@@ -491,7 +491,13 @@ function staleDay(){
 function syncStrip(){
   if (state.syncing) {
     const secs = Math.max(0, Math.round((Date.now() - wait.startedAt) / 1000));
-    return `<div class="strip"><span class="dot warn pulse"></span><span>更新中 · 正在让 GitHub 抓最新课表（${secs}s）</span>
+    const step = {
+      queued: "排队中，等 GitHub 起机器",
+      running: "正在登录中公抓课表",
+      loading: "已跑完，正在载入新数据",
+      done: "完成",
+    }[wait.phase] || "更新中";
+    return `<div class="strip"><span class="dot warn pulse"></span><span>更新中 · ${step}（已等 ${secs}s）${wait.bg ? " · 已在后台跟进" : ""}</span>
       <button class="link" id="stripCancel">取消等待</button></div>`;
   }
   const s = state.boot && state.boot.last_sync;
@@ -825,10 +831,20 @@ const GH_WORKFLOW = "sync.yml";
 const TOKEN_KEY = "kb-gh-token";
 const DISPATCH_KEY = "kb-last-dispatch";
 const COOLDOWN_MS = 2 * 60 * 1000;        // 2 分钟冷却，避免连点刷出一堆运行
-const SOFT_MS = 3 * 60 * 1000;            // 3 分钟先说一句「已在后台」
-const HARD_MS = 5 * 60 * 1000;            // 之后继续跟进，最长 5 分钟
+const POLL_FAST_MS = 3000;                // 前 60 秒每 3 秒查一次运行状态
+const POLL_FAST_UNTIL = 60000;
+const POLL_SLOW_MS = 5000;                // 之后每 5 秒
+const SOFT_MS = 3 * 60 * 1000;            // 3 分钟还没好 → 转后台继续跟
+const BG_EVERY_MS = 10000;                // 后台每 10 秒看一次
+const HARD_MS = 8 * 60 * 1000;            // 后台最迟 8 分钟收手
 
-const wait = { on: false, token: "", baseline: "", startedAt: 0, timer: null, soft: false };
+const wait = {
+  on: false, token: "", baseline: "", startedAt: 0, timer: null,
+  phase: "queued",      // queued 排队中 / running 正在抓 / loading 正在载入 / done 完成
+  bg: false,            // 是否已转后台跟进
+  fallback: false,      // contents 读不到、回落 Pages 轮询
+  runId: 0,
+};
 
 function storedToken(){ try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
 function saveToken(v){
@@ -851,7 +867,7 @@ function askToken(errMsg){
         <input id="tokenInput" type="password" autocomplete="off" autocapitalize="off"
                spellcheck="false" placeholder="github_pat_…" />
         <div class="tdl-hint">GitHub → Settings → Developer settings → Fine-grained tokens：
-          只勾 kb-a7f3q9 一个仓库；权限给 Actions 读写、Contents 只读、Metadata 只读。</div>
+          只勾 kb-a7f3q9 一个仓库；权限给 Actions 读写、Contents 只读（用来读最新 data.json）、Metadata 只读。</div>
         <div class="tdl-row">
           <button class="tdl-btn ghost" id="tokenCancel">取消</button>
           <button class="tdl-btn" id="tokenOk">保存并刷新</button>
@@ -908,6 +924,34 @@ async function runState(token, sinceMs){
   } catch (e) { return null; }
 }
 
+/* 直接从业代码仓库读这次刚提交的 data.json：不用等 Pages 重新部署 */
+async function fetchContentsData(token){
+  try {
+    const r = await fetch(`https://api.github.com/repos/${GH_REPO}/contents/docs/data.json?ref=main`, {
+      headers: {
+        "Authorization": "Bearer " + token,
+        "Accept": "application/vnd.github.raw",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+    });
+    if (!r.ok) return null;
+    const txt = await r.text();
+    const d = JSON.parse(txt);
+    return (d && d.courses) ? d : null;
+  } catch (e) { return null; }
+}
+
+/* 用拿到的数据直接重绘，不再干等 Pages */
+async function finishWith(d){
+  const secs = Math.max(1, Math.round((Date.now() - wait.startedAt) / 1000));
+  state.data = d; state.boot = d; state.lastSyncAt = Date.now();
+  try { localStorage.setItem("data-cache", JSON.stringify(d)); } catch (e) {}
+  wait.phase = "done";
+  cancelWait();
+  await refreshAll();
+  toast(`已更新 · 抓取于 ${whenText(d.generated_at)} · 用时 ${secs} 秒`);
+}
+
 function markSyncUI(){
   const btn = $("#btnSync");
   if (btn) btn.classList.toggle("spin", !!state.syncing);
@@ -915,7 +959,15 @@ function markSyncUI(){
   if (strip) strip.outerHTML = syncStrip();
 }
 
-function stopWaiting(){ if (wait.timer) { clearInterval(wait.timer); wait.timer = null; } }
+function stopWaiting(){ if (wait.timer) { clearTimeout(wait.timer); wait.timer = null; } }
+
+/* 下一次轮询的间隔按阶段调整 */
+function schedulePoll(){
+  stopWaiting();
+  const elapsed = Date.now() - wait.startedAt;
+  const every = wait.bg ? BG_EVERY_MS : (elapsed < POLL_FAST_UNTIL ? POLL_FAST_MS : POLL_SLOW_MS);
+  wait.timer = setTimeout(pollTick, every);
+}
 
 function cancelWait(msg){
   stopWaiting();
@@ -946,7 +998,7 @@ async function doSync(){
   }
 
   state.syncing = true;
-  wait.on = true; wait.token = token; wait.startedAt = Date.now(); wait.soft = false;
+  wait.on = true; wait.token = token; wait.startedAt = Date.now();
   wait.baseline = (state.boot && state.boot.generated_at) || "";
   markSyncUI();
   if (state.tab === "today") renderToday();
@@ -969,8 +1021,8 @@ async function doSync(){
   }
 
   try { localStorage.setItem(DISPATCH_KEY, String(Date.now())); } catch (e) {}
-  toast("已触发抓取，正在等新数据…");
-  wait.timer = setInterval(pollTick, 5000);
+  wait.phase = "queued"; wait.bg = false; wait.fallback = false; wait.runId = 0;
+  toast("已触发抓取，正在排队…");
   pollTick();
 }
 
@@ -979,42 +1031,46 @@ async function pollTick(){
   const elapsed = Date.now() - wait.startedAt;
 
   if (elapsed > HARD_MS) { cancelWait("这次没等到结果，稍后打开页面会自动拉最新"); return; }
-  if (elapsed > SOFT_MS && !wait.soft) {
-    wait.soft = true;
-    toast("已在后台触发，稍后自动刷新，页面会自己跟进");
+  if (!wait.bg && elapsed > SOFT_MS) {
+    wait.bg = true;
+    toast("还在跑，已转后台跟进，好了会自动更新");
   }
 
-  // 1) data.json 变了 → 抓取结果已经上线
-  try {
-    const r = await fetch("data.json?t=" + Date.now(), {cache: "no-store"});
-    if (r.ok) {
-      const d = await r.json();
-      if (d && d.generated_at && d.generated_at !== wait.baseline) {
-        state.data = d; state.boot = d; state.lastSyncAt = Date.now();
-        try { localStorage.setItem("data-cache", JSON.stringify(d)); } catch (e) {}
-        cancelWait();
-        await refreshAll();
-        toast(`已更新 · 抓取于 ${whenText(d.generated_at)}`);
+  const run = await runState(wait.token, wait.startedAt);
+  if (run && run.id) wait.runId = run.id;
+
+  // 已停掉/没查到运行 → 按排队中处理，继续等（GitHub 有时要十几秒才建出这条记录）
+  if (!run) { wait.phase = "queued"; markSyncUI(); schedulePoll(); return; }
+
+  const st = run.status;
+  if (st === "completed") {
+    if (run.conclusion === "success") {
+      // 跑完了：直接读仓库里的新 data.json，不等 Pages 重建
+      wait.phase = "loading"; markSyncUI();
+      await new Promise((r) => setTimeout(r, 350));   // 让「正在载入」这一阶段至少显示一帧
+      const d = await fetchContentsData(wait.token);
+      if (d) {
+        if (!wait.baseline || d.generated_at !== wait.baseline) { await finishWith(d); return; }
+        const secs = Math.max(1, Math.round((Date.now() - wait.startedAt) / 1000));
+        cancelWait(`抓取完成 · 课表没有变化 · 用时 ${secs} 秒`);
         return;
       }
+      // contents 读不到（权限/网络）→ 回落原来的办法：等 Pages 上的 data.json
+      if (!wait.fallback) {
+        wait.fallback = true;
+        toast("已抓取完成，正在等页面数据刷新…");
+      }
+      const pd = await loadData().catch(() => null);
+      if (pd && pd.generated_at && pd.generated_at !== wait.baseline) { await finishWith(pd); return; }
+      markSyncUI(); schedulePoll(); return;
     }
-  } catch (e) { /* 网络抖动，下一轮再试 */ }
-
-  // 2) 课表没变时，看这次运行是否已跑完（跑完没变化也是正常结果）
-  const run = await runState(wait.token, wait.startedAt);
-  if (run && run.status === "completed") {
-    if (run.conclusion === "success") {
-      const d = await loadData().catch(() => null);
-      cancelWait();
-      await refreshAll();
-      toast(`抓取完成 · 课表没有变化${d ? " · 数据生成于 " + whenText(d.generated_at) : ""}`);
-    } else {
-      cancelWait(`抓取任务失败了（${run.conclusion || "未知原因"}），可去 GitHub Actions 看日志`);
-    }
+    cancelWait(`抓取失败（${run.conclusion || "未知原因"}）· 可看 GitHub Actions 日志`);
     return;
   }
 
+  wait.phase = (st === "in_progress") ? "running" : "queued";
   markSyncUI();
+  schedulePoll();
 }
 
 async function copyText(text, okMsg){

@@ -29,6 +29,7 @@ TZ = timezone(timedelta(hours=8))          # 固定东八区，云上跑也不�
 LOOKBACK_DAYS = int(os.environ.get("LOOKBACK_DAYS", "400"))
 AHEAD_DAYS = int(os.environ.get("AHEAD_DAYS", "230"))
 ALARM_MINUTES = int(os.environ.get("ALARM_MINUTES", "30"))
+FETCH_TIMEOUT = float(os.environ.get("FETCH_TIMEOUT", "120"))   # 抓取整体上限（秒），超了就退出，绝不挂住
 
 
 def die(msg: str) -> None:
@@ -226,7 +227,10 @@ async def fetch_all() -> list[dict[str, Any]]:
     start = today - timedelta(days=LOOKBACK_DAYS)
     end = today + timedelta(days=AHEAD_DAYS)
     fetcher = offcn.OffcnFetcher({"username": user, "password": pwd})
-    raw = await fetcher.fetch(start, end)
+    try:
+        raw = await asyncio.wait_for(fetcher.fetch(start, end), timeout=FETCH_TIMEOUT)
+    except asyncio.TimeoutError:
+        die(f"抓取超过 {FETCH_TIMEOUT:.0f} 秒没结束，已中止（MIS 太慢或网络卡住）")
     print(f"抓到 {len(raw)} 节课（{start} ~ {end}），统计：{fetcher.last_stats}")
     rows = []
     for c in raw:

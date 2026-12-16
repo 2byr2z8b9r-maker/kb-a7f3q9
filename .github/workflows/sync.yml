@@ -26,7 +26,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: pip
+          cache: pip                      # 按 requirements.txt 缓存 wheel，省掉重复下载
+          cache-dependency-path: requirements.txt
 
       # 定时任务偶尔会被 GitHub 延迟，越界就当天不抓，保证不在 9–18 点外抓取；
       # 手动触发（workflow_dispatch）一律放行
@@ -44,7 +45,7 @@ jobs:
 
       - name: 装依赖
         if: steps.gate.outputs.run == 'true'
-        run: pip install -r requirements.txt
+        run: pip install --no-input -r requirements.txt
 
       - name: 抓课表并生成静态文件
         if: steps.gate.outputs.run == 'true'
@@ -52,7 +53,8 @@ jobs:
           MIS_USER: ${{ secrets.MIS_USER }}
           MIS_PASS: ${{ secrets.MIS_PASS }}
           TZ: Asia/Shanghai
-        run: python sync.py
+          FETCH_TIMEOUT: "120"            # sync.py 自己也会兜底：超 120 秒直接退出
+        run: python -u sync.py
 
       - name: 有变化就提交
         if: steps.gate.outputs.run == 'true'

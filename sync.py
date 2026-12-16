@@ -103,18 +103,30 @@ def diff_changes(old: dict[str, Any], new_courses: list[dict[str, Any]],
     return changes
 
 
+def _already_started(c: dict[str, Any], now: datetime) -> bool:
+    """这节课是否已经开始（含进行中）。解析失败按“已开始”处理，宁可保留也不误删。"""
+    try:
+        return datetime.fromisoformat(c["start_at"]) <= now
+    except (KeyError, TypeError, ValueError):
+        return True
+
+
 def merge_courses(
     old: dict[str, Any],
     fresh_rows: list[dict[str, Any]],
+    now: datetime | None = None,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
     """把本次抓取结果和本地历史合并，未取消的历史课绝不被全量覆盖清掉。
 
     规则：
     - 本次抓到的课以系统最新状态为准，覆盖本地同 uid 的旧记录；
-    - 旧的未取消课，源系统本次没再返回（已被 MIS 定期清掉或翻页漏出），原样保留；
+    - 旧的未取消课，源系统本次没再返回 → 只有“已经开始”的才原样保留（MIS 会定期清历史，
+      不保留就丢了历史台账）；**还没开始的课不保留**，因为 MIS 里查不到就意味着这节课被撤排 /
+      改排（典型：一条排课记录里删掉某个时段），继续留着会让课表凭空多出时段；
     - 旧课本次出现在已取消列表 → 转入已取消；旧的已取消本次恢复为正常 → 回正常课表；
     - 旧的已取消记录同样保留，不清空历史取消台账。
     """
+    now = now or datetime.now(TZ)
     fresh_active: dict[str, Any] = {}
     fresh_cancelled: dict[str, Any] = {}
     for r in fresh_rows:
@@ -126,12 +138,20 @@ def merge_courses(
     active: dict[str, Any] = dict(fresh_active)
     cancelled: dict[str, Any] = dict(fresh_cancelled)
 
+    dropped_future = 0
     for uid, c in old_active.items():
         if uid in fresh_cancelled or uid in active:
+            continue
+        if not _already_started(c, now):
+            dropped_future += 1
+            print(f"::notice::MIS 已不再返回这节课，且它还没开始，按撤排处理移出课表："
+                  f"{c.get('date')} {c.get('start')}–{c.get('end')} · {(c.get('title') or '')[:28]} · {uid}")
             continue
         kept = dict(c)
         kept["persisted"] = True
         active[uid] = kept
+    if dropped_future:
+        print(f"::notice::本次有 {dropped_future} 节未开始却被撤排，已从课表移除")
 
     for uid, c in old_cancelled.items():
         if uid in fresh_active or uid in cancelled:
@@ -255,7 +275,7 @@ def main() -> None:
         r.update(course_out(r))
 
     old = load_old()
-    active_map, cancelled_map = merge_courses(old, rows)
+    active_map, cancelled_map = merge_courses(old, rows, datetime.now(TZ))
     active_map, dropped_active = dedupe_courses(active_map, "正常课表")
     cancelled_map, dropped_cancelled = dedupe_courses(cancelled_map, "已取消")
 

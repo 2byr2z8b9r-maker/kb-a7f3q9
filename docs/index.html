@@ -586,7 +586,7 @@ function renderCalendar(){
   $("#main").innerHTML = `
     <div class="month-nav">
       <button data-mv="-1">‹</button>
-      <span class="label">${y}年${m}月<span> · ${monthCreditsText}</span></span>
+      <span class="label">${y}年${m}月</span>
       <button class="today-btn" data-today="1">今天</button>
       <button data-mv="1">›</button>
     </div>
@@ -598,7 +598,7 @@ function renderCalendar(){
     <div class="hint" style="padding-left:2px">点某一天看当天课表；浅色的是上/下月的日子。</div>`;
 
   $("#headTitle").textContent = "日历";
-  $("#headSub").textContent = `${y}年${m}月`;
+  $("#headSub").textContent = `${y}年${m}月 · ${monthCreditsText}`;
 }
 
 async function openDay(key){

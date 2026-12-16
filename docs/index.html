@@ -508,7 +508,9 @@ function syncStrip(){
     return `<div class="strip"><span class="dot warn"></span><span>显示的是 ${stale} 的缓存数据，点刷新获取最新</span>
       <button class="link" id="stripSync">刷新</button></div>`;
   }
-  return `<div class="strip"><span class="dot"></span><span>课表更新于 ${label} · ${s.message || ""}</span>
+  const b0 = state.boot || {};
+  const total = (b0.stats && b0.stats.total) || ((b0.courses || []).length + (b0.cancelled || []).length);
+  return `<div class="strip"><span class="dot"></span><span>课表更新于 ${label} · 共 ${total} 节课 · 点刷新可抓取最新</span>
     <button class="link" id="stripSync">刷新</button></div>`;
 }
 

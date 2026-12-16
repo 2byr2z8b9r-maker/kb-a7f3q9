@@ -280,6 +280,20 @@ function monthOf(d){ return `${d.getFullYear()}-${pad(d.getMonth()+1)}`; }
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m])); }
 function shortSubject(c){ return (c.classes || "").split("-")[0] || "课"; }
 
+/* 本地日期键：一律按设备本地时区算成 YYYY-MM-DD。
+   禁止用 toISOString()，那是 UTC 日期，东八区 0–8 点会差一天。 */
+function localDateKey(v){
+  const d = (v instanceof Date) ? v : new Date(v);
+  return isNaN(d) ? "" : iso(d);
+}
+/* 一节课落在本地的哪一天；start_at 缺失时才退回服务端给的 date */
+function courseDate(c){ return localDateKey(c.start_at) || c.date || ""; }
+/* 本地时区的 HH:MM */
+function hhmm(v){
+  const d = (v instanceof Date) ? v : new Date(v);
+  return isNaN(d) ? "" : `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function toast(msg){
   const el = $("#toast"); el.textContent = msg; el.classList.add("on");
   clearTimeout(toast._t); toast._t = setTimeout(()=>el.classList.remove("on"), 2000);
@@ -325,9 +339,15 @@ function buildMonth(month){
   const gridStart = addDays(first, -mondayIdx(first));
   const gridEnd = addDays(last, 6 - mondayIdx(last));
   const days = {};
+  const byDate = {};
   (d.courses || []).forEach(c => {
-    const t = new Date(c.date + "T00:00:00");
-    if (t >= gridStart && t <= gridEnd) (days[c.date] = days[c.date] || []).push(c);
+    const k = courseDate(c);            // 按设备本地日期归到格子，不用服务端日期
+    if (!k) return;
+    (byDate[k] = byDate[k] || []).push(c);
+  });
+  Object.keys(byDate).forEach(k => {
+    const t = new Date(k + "T00:00:00");
+    if (t >= gridStart && t <= gridEnd) days[k] = byDate[k];
   });
   return {
     month: m, first: iso(first), last: iso(last),
@@ -379,40 +399,56 @@ function renderToday(){
   const b = state.boot;
   if (!b) return;
   const now = new Date();
-  const today = iso(now);
-  const list = (b.today_courses || []);
+  const today = iso(now);                     // 设备本地日期
+  const all = (b.courses || []).filter(c => c.status !== "cancelled");
+
+  /* 今天：按本地日期匹配、按开始时间排序。
+     不再用服务端的 today_courses 快照——定时抓取只在 9–18 点跑，
+     0 点到 9 点打开页面时快照还是昨天的。 */
+  const list = all
+    .filter(c => courseDate(c) === today)
+    .sort((x, y) => new Date(x.start_at) - new Date(y.start_at));
+
+  /* 下一节：下课时间还没过的课里，最早开始的那一节 */
+  const upcoming = all
+    .filter(c => new Date(c.end_at) >= now)
+    .sort((x, y) => new Date(x.start_at) - new Date(y.start_at))[0] || null;
 
   let hero;
-  if (b.next) {
-    const begin = new Date(b.next.start_at);
+  if (upcoming) {
+    const begin = new Date(upcoming.start_at), end = new Date(upcoming.end_at);
     const mins = Math.round((begin - now) / 60000);
+    const live = now >= begin && now <= end;
     const isToday = iso(begin) === today;
     const dayDiff = Math.round(
       (new Date(begin.getFullYear(), begin.getMonth(), begin.getDate()) -
        new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000
     );
     let countText;
-    if (mins <= 0) countText = `<b>进行中</b>`;
-    else if (isToday) countText = mins < 60
-      ? `还有 <b>${mins}</b> 分钟开始`
-      : `还有 <b>${Math.floor(mins/60)}</b> 小时 <b>${mins%60}</b> 分`;
-    else if (dayDiff === 1) countText = `明天 <b>${b.next.start}</b> 开始`;
-    else if (dayDiff === 2) countText = `后天 <b>${b.next.start}</b> 开始`;
-    else countText = `<b>${dayDiff}</b> 天后 · ${WD[begin.getDay()]} ${pad(begin.getMonth()+1)}-${pad(begin.getDate())}`;
+    if (live) {
+      countText = `<b>进行中</b> · 还有 <b>${Math.max(1, Math.round((end - now) / 60000))}</b> 分钟下课`;
+    } else if (isToday) {
+      countText = mins < 60
+        ? `还有 <b>${mins}</b> 分钟开始`
+        : `还有 <b>${Math.floor(mins/60)}</b> 小时 <b>${mins%60}</b> 分`;
+    } else if (dayDiff === 1) countText = `明天 <b>${hhmm(begin)}</b> 开始`;
+    else if (dayDiff === 2) countText = `后天 <b>${hhmm(begin)}</b> 开始`;
+    else if (dayDiff > 2) countText = `<b>${dayDiff}</b> 天后 · ${WD[begin.getDay()]} ${pad(begin.getMonth()+1)}-${pad(begin.getDate())}`;
+    else countText = `<b>${hhmm(begin)}</b> 开始`;
     hero = `
       <div class="hero">
-        <div class="hero-top"><span>下一节课</span><span>${b.next.start} – ${b.next.end}</span></div>
-        <div class="hero-title">${esc(b.next.title)}</div>
+        <div class="hero-top"><span>下一节课</span><span>${hhmm(begin)} – ${hhmm(end)}</span></div>
+        <div class="hero-title">${esc(upcoming.title)}</div>
         <div class="hero-meta">
-          ${b.next.room ? `<span>📍 ${esc(b.next.room)}</span>` : ""}
-          ${b.next.classes ? `<span>🏷 ${esc(b.next.classes)}</span>` : ""}
+          ${upcoming.room ? `<span>📍 ${esc(upcoming.room)}</span>` : ""}
+          ${upcoming.classes ? `<span>🏷 ${esc(upcoming.classes)}</span>` : ""}
         </div>
         <div class="hero-count">${countText}</div>
       </div>`;
   } else {
     hero = `<div class="hero"><div class="hero-empty">
         <div class="t">最近没有排课</div>
-        <div class="s">同步之后这里会显示下一节课</div>
+        <div class="s">抓到的课表里，之后的课都上完了</div>
       </div></div>`;
   }
 
@@ -440,6 +476,15 @@ function installTip(){
   } catch (e) { return ""; }
 }
 
+/* 拿到的 data.json 是哪天生成的（按设备本地日期）；不是今天就算过期缓存 */
+function staleDay(){
+  const b = state.boot || {};
+  const g = new Date(b.generated_at);
+  if (!b.generated_at || isNaN(g)) return null;
+  if (iso(g) === iso(new Date())) return null;
+  return `${g.getMonth()+1}月${g.getDate()}日`;
+}
+
 function syncStrip(){
   if (state.syncing) {
     const secs = Math.max(0, Math.round((Date.now() - wait.startedAt) / 1000));
@@ -455,6 +500,11 @@ function syncStrip(){
     return `<div class="strip"><span class="dot err"></span><span>上次同步失败 · ${label}</span>
       <button class="link" id="stripSync">重试</button></div>`;
   }
+  const stale = staleDay();
+  if (stale) {
+    return `<div class="strip"><span class="dot warn"></span><span>显示的是 ${stale} 的缓存数据，点刷新获取最新</span>
+      <button class="link" id="stripSync">刷新</button></div>`;
+  }
   return `<div class="strip"><span class="dot"></span><span>课表更新于 ${label} · ${s.message || ""}</span>
     <button class="link" id="stripSync">刷新</button></div>`;
 }
@@ -468,7 +518,7 @@ function courseItem(c, now){
   const cxFlag = cancelled ? `<span class="tag err">${/无法授课/.test(c.note||"") ? "无法授课" : "已取消"}</span>` : "";
   return `
   <button class="item${live && !cancelled ? " now" : ""}${cancelled ? " cx" : ""}" data-uid="${c.uid}" style="${done ? "opacity:.6" : ""}">
-    <span class="time-col"><span class="s">${c.start}</span><span class="e">${c.end}</span></span>
+    <span class="time-col"><span class="s">${hhmm(c.start_at) || c.start}</span><span class="e">${hhmm(c.end_at) || c.end}</span></span>
     <span class="bar" style="background:${cancelled ? "var(--err)" : (live ? "var(--ok)" : "var(--accent)")}"></span>
     <span class="item-body">
       <span class="item-title">${esc(c.title)}</span>
@@ -567,7 +617,8 @@ function renderCancelled(){
   const data = state.cx || {courses: [], total: 0};
   const groups = {};
   data.courses.forEach(c => {
-    const k = c.date.slice(0, 7);
+    const k = (courseDate(c) || c.date || "").slice(0, 7);
+    if (!k) return;
     (groups[k] = groups[k] || []).push(c);
   });
 
@@ -578,7 +629,7 @@ function renderCancelled(){
     Object.keys(groups).sort().reverse().forEach(k => {
       const [y, m] = k.split("-");
       const rows = groups[k].slice().sort((a, b) =>
-        (a.date + a.start).localeCompare(b.date + b.start));
+        (courseDate(a) + hhmm(a.start_at)).localeCompare(courseDate(b) + hhmm(b.start_at)));
       html += `<div class="sec-title">${y}年${Number(m)}月 · ${rows.length} 节</div>
         <div class="list">${rows.map(c => courseItem(c, new Date())).join("")}</div>`;
     });
@@ -1028,8 +1079,21 @@ document.addEventListener("visibilitychange", () => {
   if (Date.now() - (state.lastSyncAt || 0) > 120000) loadData().then(refreshAll).catch(() => {});
 });
 
-// 每分钟刷新「还有多久上课」
-setInterval(() => { if (state.tab === "today" && state.boot) renderToday(); }, 60000);
+/* 跨天：整页按新的本地日期重渲染；日历若正停在「旧今天」那个月，跟着跳到新月份 */
+async function rolloverDay(){
+  const now = new Date();
+  const prevMonth = monthOf(addDays(now, -1));
+  if (!state.month || state.month === prevMonth) state.month = monthOf(now);
+  try { await refreshAll(); } catch (e) {}
+}
+
+let lastDayKey = iso(new Date());
+// 每分钟：先看本地日期变没变（过了 0 点就整页换天），没变只刷新「还有多久上课」
+setInterval(() => {
+  const dayKey = iso(new Date());
+  if (dayKey !== lastDayKey) { lastDayKey = dayKey; rolloverDay(); return; }
+  if (state.tab === "today" && state.boot) renderToday();
+}, 60000);
 
 boot();
 </script>

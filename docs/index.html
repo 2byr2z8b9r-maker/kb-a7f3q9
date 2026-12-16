@@ -707,8 +707,8 @@ function renderMe(){
     <div class="card">
       ${changed.length
         ? changed.slice(0,8).map(c => {
-            const label = ({new:"新增", changed:"调课", cancelled:"停课"})[c.change_type] || "变动";
-            const cls = c.change_type === "new" ? "gray" : (c.change_type === "cancelled" ? "warn" : "");
+            const label = ({new:"新增", changed:"调课", cancelled:"停课", removed:"撤排"})[c.change_type] || "变动";
+            const cls = c.change_type === "new" ? "gray" : (c.change_type === "cancelled" || c.change_type === "removed" ? "warn" : "");
             return `<div class="kv"><span><span class="tag ${cls}">${label}</span> ${esc(c.title)}
               <br><span style="color:var(--ink-3);font-size:12px">${esc(c.detail)}</span></span>
               <span style="font-size:12px;color:var(--ink-3)">${(c.at||"").slice(5,16).replace("T"," ")}</span></div>`;

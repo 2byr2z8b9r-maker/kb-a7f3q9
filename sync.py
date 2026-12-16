@@ -115,7 +115,7 @@ def merge_courses(
     old: dict[str, Any],
     fresh_rows: list[dict[str, Any]],
     now: datetime | None = None,
-) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], list[dict[str, Any]]]:
     """把本次抓取结果和本地历史合并，未取消的历史课绝不被全量覆盖清掉。
 
     规则：
@@ -138,12 +138,12 @@ def merge_courses(
     active: dict[str, Any] = dict(fresh_active)
     cancelled: dict[str, Any] = dict(fresh_cancelled)
 
-    dropped_future = 0
+    dropped_future: list[dict[str, Any]] = []
     for uid, c in old_active.items():
         if uid in fresh_cancelled or uid in active:
             continue
         if not _already_started(c, now):
-            dropped_future += 1
+            dropped_future.append(c)
             print(f"::notice::MIS 已不再返回这节课，且它还没开始，按撤排处理移出课表："
                   f"{c.get('date')} {c.get('start')}–{c.get('end')} · {(c.get('title') or '')[:28]} · {uid}")
             continue
@@ -151,7 +151,7 @@ def merge_courses(
         kept["persisted"] = True
         active[uid] = kept
     if dropped_future:
-        print(f"::notice::本次有 {dropped_future} 节未开始却被撤排，已从课表移除")
+        print(f"::notice::本次有 {len(dropped_future)} 节未开始却被撤排，已从课表移除")
 
     for uid, c in old_cancelled.items():
         if uid in fresh_active or uid in cancelled:
@@ -160,7 +160,7 @@ def merge_courses(
         kept["persisted"] = True
         cancelled[uid] = kept
 
-    return active, cancelled
+    return active, cancelled, dropped_future
 
 
 DEDUPE_FIELDS = ("title", "start_at", "end_at", "room")
@@ -275,7 +275,7 @@ def main() -> None:
         r.update(course_out(r))
 
     old = load_old()
-    active_map, cancelled_map = merge_courses(old, rows, datetime.now(TZ))
+    active_map, cancelled_map, removed_future = merge_courses(old, rows, datetime.now(TZ))
     active_map, dropped_active = dedupe_courses(active_map, "正常课表")
     cancelled_map, dropped_cancelled = dedupe_courses(cancelled_map, "已取消")
 
@@ -286,10 +286,22 @@ def main() -> None:
     today = now.date()
     now_label = now.isoformat(timespec="seconds")
 
+    # 安全阀：一次要撤掉大量未来课，多半是这次抓取没抓全（翻页断了/页面异常），
+    # 宁可这次不写数据、报错等人看日志，也不要一次把日历清空。
+    if removed_future:
+        still_future = sum(1 for c in active_map.values() if not _already_started(c, now))
+        if len(removed_future) >= 12 and len(removed_future) > 0.3 * (len(removed_future) + still_future):
+            die(f"本次要移除 {len(removed_future)} 节「还没开始、MIS 又查不到」的课，"
+                f"占未来课比例过高，疑似抓取不完整，已中止不写数据；请看日志确认")
+
     nxt = next((c for c in active if datetime.fromisoformat(c["start_at"]) >= now), None)
     today_courses = [c for c in active if c["date"] == today.isoformat()]
 
     changes = diff_changes(old, active, cancelled, now_label)
+    for r in removed_future:
+        changes.insert(0, {"uid": r["uid"], "change_type": "removed", "title": r.get("title") or "",
+                           "detail": f"MIS 撤排 · {r.get('date')} {r.get('start')}–{r.get('end')}",
+                           "at": now_label})
     if old.get("recent_changes"):
         # 保留旧的变动记录（最多 8 条），新的排前面
         keep = [c for c in old["recent_changes"] if c.get("uid") not in {n["uid"] for n in changes}]

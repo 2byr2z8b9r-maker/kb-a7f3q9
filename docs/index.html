@@ -510,7 +510,7 @@ function syncStrip(){
   }
   const b0 = state.boot || {};
   const total = (b0.stats && b0.stats.total) || ((b0.courses || []).length + (b0.cancelled || []).length);
-  return `<div class="strip"><span class="dot"></span><span>课表更新于 ${label} · 共 ${total} 节课 · 点刷新可抓取最新</span>
+  return `<div class="strip"><span class="dot"></span><span>课表更新于 ${label} · 共 ${total} 节课 · 9–18 点每半小时自动更新，点刷新可立即抓取</span>
     <button class="link" id="stripSync">刷新</button></div>`;
 }
 

@@ -1,10 +1,14 @@
 name: 同步课表
 
-# 只在手动刷新时抓取：
-# - 没有 schedule（不再定时跑）
-# - 没有 push 触发（否则刷新产生的提交会再触发一次，等于二次登录 MIS）
+# 抓取时机：
+# - 北京时间 09:00–18:00 每半小时一次（GitHub 的 cron 走 UTC，要减 8 小时）
+# - 页面上点刷新随时抓一次（workflow_dispatch，不受时段限制）
+# - 不用 push 触发：手动刷新产生的提交不该再触发一次抓取
 on:
-  workflow_dispatch:        # 页面点刷新 / Actions 页点 Run workflow 时抓一次
+  schedule:
+    - cron: "0,30 1-9 * * *"     # 北京 09:00 ~ 17:30
+    - cron: "0 10 * * *"         # 北京 18:00
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -24,10 +28,26 @@ jobs:
           python-version: "3.12"
           cache: pip
 
+      # 定时任务偶尔会被 GitHub 延迟，越界就当天不抓，保证不在 9–18 点外抓取；
+      # 手动触发（workflow_dispatch）一律放行
+      - name: 判断是否在抓取时段
+        id: gate
+        run: |
+          h=$(TZ=Asia/Shanghai date +%H)
+          echo "北京时间 $(TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M')"
+          if [ "${{ github.event_name }}" = "schedule" ] && { [ "$h" -lt 9 ] || [ "$h" -gt 18 ]; }; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::不在 9–18 点，跳过抓取"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: 装依赖
+        if: steps.gate.outputs.run == 'true'
         run: pip install -r requirements.txt
 
       - name: 抓课表并生成静态文件
+        if: steps.gate.outputs.run == 'true'
         env:
           MIS_USER: ${{ secrets.MIS_USER }}
           MIS_PASS: ${{ secrets.MIS_PASS }}
@@ -35,6 +55,7 @@ jobs:
         run: python sync.py
 
       - name: 有变化就提交
+        if: steps.gate.outputs.run == 'true'
         run: |
           git config user.name "课表机器人"
           git config user.email "actions@users.noreply.github.com"

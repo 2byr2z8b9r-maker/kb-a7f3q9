@@ -383,12 +383,15 @@ function courseMinutes(c){
   if (isNaN(s) || isNaN(e)) return 0;
   return Math.max(0, Math.round((e - s) / 60000));
 }
-function formatHours(minutes){
-  const m = Math.round(minutes);
-  if (m <= 0) return "0小时";
-  const h = Math.floor(m / 60), rest = m % 60;
-  if (h === 0) return `${rest}分`;
-  return rest ? `${h}小时${rest}分` : `${h}小时`;
+/* 课时口径：总时长（分钟）→ 小时 → ÷6；
+   除不尽四舍五入保留两位小数（28.92 课时），除得尽就显示整数（30 课时）。 */
+function formatCredits(minutes){
+  const v = (minutes / 60) / 6;              // 课时数
+  if (!isFinite(v) || v <= 0) return "0 课时";
+  const r = Math.round(v * 100) / 100;
+  const s = String(r).indexOf(".") < 0 ? String(r)
+          : r.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+  return `${s} 课时`;
 }
 
 
@@ -554,7 +557,7 @@ function renderCalendar(){
   Object.keys(cal.days).filter(k => k.startsWith(cal.month)).forEach(k => {
     cal.days[k].forEach(c => { monthMinutes += courseMinutes(c); });
   });
-  const monthHoursText = formatHours(monthMinutes);
+  const monthCreditsText = formatCredits(monthMinutes);
 
   let cells = "";
   for (let d = new Date(start); d <= end; d = addDays(d, 1)) {
@@ -578,7 +581,7 @@ function renderCalendar(){
   $("#main").innerHTML = `
     <div class="month-nav">
       <button data-mv="-1">‹</button>
-      <span class="label">${y}年${m}月<span> · ${monthHoursText}</span></span>
+      <span class="label">${y}年${m}月<span> · ${monthCreditsText}</span></span>
       <button class="today-btn" data-today="1">今天</button>
       <button data-mv="1">›</button>
     </div>
@@ -590,7 +593,7 @@ function renderCalendar(){
     <div class="hint" style="padding-left:2px">点某一天看当天课表；浅色的是上/下月的日子。</div>`;
 
   $("#headTitle").textContent = "日历";
-  $("#headSub").textContent = `${y}年${m}月 · 共 ${monthHoursText}`;
+  $("#headSub").textContent = `${y}年${m}月`;
 }
 
 async function openDay(key){

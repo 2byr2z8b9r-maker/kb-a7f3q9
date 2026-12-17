@@ -141,13 +141,19 @@
   .cal-week span{text-align:center;font-size:11px;color:var(--ink-3);padding:4px 0;min-width:0}
   .cal-week span.we{color:#c2a3a0}
   .cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
-  .cell{min-width:0;min-height:66px;border-radius:9px;padding:3px 2px 2px;display:flex;flex-direction:column;
+  .cell{min-width:0;min-height:70px;border-radius:9px;padding:3px 2px 2px;display:flex;flex-direction:column;
     align-items:center;gap:2px;background:#fafbfd;text-align:center;position:relative;overflow:hidden}
   .cell.other{opacity:.32}
+  .cell.off{background:#e9eff9}          /* 周末 */
+  .cell.holi{background:#fdece6}         /* 法定节假日 */
+  .cell.makeup{background:#fafbfd}       /* 调休上班，按工作日 */
+  .hn{font-size:8.5px;line-height:1.15;max-width:100%;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;color:#c4553a;letter-spacing:-.2px}
+  .hn.mk{color:var(--ink-3)}
   .cell .num{font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--ink);line-height:1.6;
     width:22px;height:22px;display:flex;align-items:center;justify-content:center;border-radius:50%}
   .cell.today .num{background:var(--accent);color:#fff;font-weight:600}
-  .cell.has{background:#f2f4fa}
+  .cell.has{box-shadow:inset 0 0 0 1.5px var(--accent-soft)}
   .cell:active{background:#eef0f6}
   .chip{display:block;width:100%;min-width:0;max-width:100%;font-size:9.5px;line-height:1.35;padding:1px 3px;
     border-radius:4px;background:var(--accent-soft);color:var(--accent);
@@ -265,6 +271,53 @@
 const $ = (s, r = document) => r.querySelector(s);
 const WD = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const WD_SHORT = ["日", "一", "二", "三", "四", "五", "六"];   /* 周日起始 */
+
+/* ============================================================
+   工作日 / 休息日：周末 + 中国法定节假日（国务院办公厅通知）
+   数据来源：2026 年、2027 年「部分节假日安排」；调休上班日按工作日算
+   ============================================================ */
+const HOLI_RANGES = [
+  ["2026-01-01", "2026-01-03", "元旦"],
+  ["2026-02-15", "2026-02-23", "春节"],
+  ["2026-04-04", "2026-04-06", "清明"],
+  ["2026-05-01", "2026-05-05", "劳动节"],
+  ["2026-06-19", "2026-06-21", "端午"],
+  ["2026-09-25", "2026-09-27", "中秋"],
+  ["2026-10-01", "2026-10-07", "国庆"],
+  ["2027-01-01", "2027-01-03", "元旦"],
+  ["2027-02-05", "2027-02-13", "春节"],
+  ["2027-04-03", "2027-04-05", "清明"],
+  ["2027-05-01", "2027-05-05", "劳动节"],
+  ["2027-06-09", "2027-06-09", "端午"],
+  ["2027-09-15", "2027-09-15", "中秋"],
+  ["2027-10-01", "2027-10-07", "国庆"],
+];
+/* 周末上班的调休日（按工作日算） */
+const MAKEUP = {
+  "2026-01-04": "元旦调休", "2026-02-14": "春节调休", "2026-02-28": "春节调休",
+  "2026-05-09": "劳动节调休", "2026-09-20": "国庆调休", "2026-10-10": "国庆调休",
+  "2027-01-31": "春节调休", "2027-02-14": "春节调休", "2027-05-08": "劳动节调休",
+  "2027-09-26": "国庆调休", "2027-10-09": "国庆调休",
+};
+const HOLI = {};        /* 日期 → 节日名 */
+(function () {
+  const DAY = 86400000;
+  HOLI_RANGES.forEach(([a, b, name]) => {
+    for (let t = new Date(a + "T00:00:00"); iso(t) <= b; t = new Date(t.getTime() + DAY)) HOLI[iso(t)] = name;
+  });
+})();
+/* work 工作日 / off 周末 / holi 法定节假日 / makeup 调休上班 */
+function dayKind(key) {
+  if (MAKEUP[key]) return "makeup";
+  if (HOLI[key]) return "holi";
+  const wd = new Date(key + "T00:00:00").getDay();
+  return (wd === 0 || wd === 6) ? "off" : "work";
+}
+function dayLabel(key) {
+  if (MAKEUP[key]) return { text: "班", cls: "mk", tip: MAKEUP[key] };
+  if (HOLI[key]) return { text: HOLI[key], cls: "", tip: HOLI[key] };
+  return null;
+}
 
 let state = {
   tab: "today",
@@ -580,9 +633,13 @@ function renderCalendar(){
     const key = iso(d);
     const list = cal.days[key] || [];
     const classes = ["cell"];
+    const kind = dayKind(key);
+    classes.push(kind);
     if (monthOf(d) !== cal.month) classes.push("other");
     if (key === todayStr) classes.push("today");
     if (list.length) classes.push("has");
+    const lab = dayLabel(key);
+    const labHtml = lab ? `<span class="hn ${lab.cls}" title="${esc(lab.tip)}">${esc(lab.text)}</span>` : "";
 
     let chips = list.slice(0, 3).map(c => {
       const kind = /讲座|直播|公开课/.test(c.title) ? "o" : (/面试|试讲|答辩/.test(c.classes || "") ? "g" : "");
@@ -591,7 +648,7 @@ function renderCalendar(){
     if (list.length > 3) chips += `<span class="more">+${list.length - 3}</span>`;
 
     cells += `<button class="${classes.join(" ")}" data-day="${key}">
-      <span class="num">${d.getDate()}</span>${chips}</button>`;
+      <span class="num">${d.getDate()}</span>${labHtml}${chips}</button>`;
   }
 
   $("#main").innerHTML = `
@@ -608,7 +665,7 @@ function renderCalendar(){
       <div class="cal-grid">${cells}</div>
     </div>
     ${syncStrip()}
-    <div class="hint" style="padding-left:2px">点某一天看当天课表；浅色的是上/下月的日子。</div>`;
+    <div class="hint" style="padding-left:2px">点某一天看当天课表 · 浅色＝上/下月 · 蓝底＝周末 · 红底＝法定节假日 · 「班」＝调休上班</div>`;
 
   $("#headTitle").textContent = "日历";
   $("#headSub").textContent = `${y}年${m}月 · ${monthCreditsText}`;
@@ -617,12 +674,16 @@ function renderCalendar(){
 async function openDay(key){
   const list = (state.cal && state.cal.days[key]) || [];
   const d = new Date(key + "T00:00:00");
+  const kind = dayKind(key), lab = dayLabel(key);
+  const dayTag = kind === "makeup" ? `<span class="tag gray">调休上班</span>`
+               : lab ? `<span class="tag warn">${esc(lab.text)}</span>`
+               : kind === "off" ? `<span class="tag gray">周末</span>` : "";
+  const head = `<h3>${d.getMonth()+1}月${d.getDate()}日 ${WD[d.getDay()]} ${dayTag}</h3>`;
   showSheet(true);
   $("#sheetBody").innerHTML = list.length
-    ? `<h3>${d.getMonth()+1}月${d.getDate()}日 ${WD[d.getDay()]}</h3>
-       <div class="meta">${list.length} 节课</div>
+    ? `${head}<div class="meta">${list.length} 节课</div>
        <div class="list">${list.map(c => courseItem(c, new Date())).join("")}</div>`
-    : `<h3>${d.getMonth()+1}月${d.getDate()}日 ${WD[d.getDay()]}</h3><div class="meta">这天没有课</div>`;
+    : `${head}<div class="meta">这天没有课</div>`;
 }
 
 /* ============================================================

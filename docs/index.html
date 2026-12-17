@@ -409,7 +409,7 @@ function renderToday(){
   const all = (b.courses || []).filter(c => c.status !== "cancelled");
 
   /* 今天：按本地日期匹配、按开始时间排序。
-     不再用服务端的 today_courses 快照——定时抓取只在 9–18 点跑，
+     不再用服务端的 today_courses 快照——定时抓取只在 9/12/15/18 点跑，
      0 点到 9 点打开页面时快照还是昨天的。 */
   const list = all
     .filter(c => courseDate(c) === today)
@@ -519,7 +519,7 @@ function syncStrip(){
   }
   const b0 = state.boot || {};
   const total = (b0.stats && b0.stats.total) || ((b0.courses || []).length + (b0.cancelled || []).length);
-  return `<div class="strip"><span class="dot"></span><span>课表更新于 ${label} · 共 ${total} 节课 · 9–18 点每半小时自动更新，点刷新可立即抓取</span>
+  return `<div class="strip"><span class="dot"></span><span>课表更新于 ${label} · 共 ${total} 节课 · 每天 9/12/15/18 点自动更新，点刷新可立即抓取</span>
     <button class="link" id="stripSync">刷新</button></div>`;
 }
 

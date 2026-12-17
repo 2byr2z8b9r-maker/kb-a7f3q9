@@ -126,8 +126,11 @@
   .item.cx .item-title{color:var(--ink-2)}
 
   /* ---------- 日历 ---------- */
-  .month-nav{display:flex;align-items:center;gap:10px;margin:2px 0 12px}
-  .month-nav .label{font-size:17px;font-weight:650;flex:1;text-align:center;letter-spacing:-.2px}
+  /* 月份行：左右按钮不再挤动标题，标题用绝对定位锁在整行正中 */
+  .month-nav{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 12px;min-height:32px}
+  .month-nav .label{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);
+    text-align:center;font-size:17px;font-weight:650;letter-spacing:-.2px;pointer-events:none}
+  .month-nav .nav-right{display:flex;align-items:center;gap:10px}
   .month-nav .label span{font-size:11.5px;color:var(--ink-3);font-weight:400;margin-left:6px}
   .month-nav button{width:32px;height:32px;border-radius:10px;background:#fff;box-shadow:var(--shadow);
     display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--ink-2)}
@@ -595,8 +598,10 @@ function renderCalendar(){
     <div class="month-nav">
       <button data-mv="-1">‹</button>
       <span class="label">${y}年${m}月</span>
-      <button class="today-btn" data-today="1">今天</button>
-      <button data-mv="1">›</button>
+      <span class="nav-right">
+        <button class="today-btn" data-today="1">今天</button>
+        <button data-mv="1">›</button>
+      </span>
     </div>
     <div class="cal">
       <div class="cal-week">${WD_SHORT.map((w,i)=>`<span class="${(i===0||i===6)?"we":""}">${w}</span>`).join("")}</div>

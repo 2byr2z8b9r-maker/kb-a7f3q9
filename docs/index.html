@@ -261,7 +261,7 @@
    ============================================================ */
 const $ = (s, r = document) => r.querySelector(s);
 const WD = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-const WD_SHORT = ["一", "二", "三", "四", "五", "六", "日"];
+const WD_SHORT = ["日", "一", "二", "三", "四", "五", "六"];   /* 周日起始 */
 
 let state = {
   tab: "today",
@@ -327,7 +327,7 @@ async function api(path){
   throw new Error("这个版本没有这个接口");
 }
 
-/* 月视图：和服务器版算法一致（周一起始，含上下月尾巴） */
+/* 月视图：周日起始（含上下月尾巴） */
 function buildMonth(month){
   const d = state.data || {};
   const now = new Date();
@@ -335,9 +335,9 @@ function buildMonth(month){
   const [y, mm] = m.split("-").map(Number);
   const first = new Date(y, mm - 1, 1);
   const last = new Date(y, mm, 0);
-  const mondayIdx = dt => (dt.getDay() + 6) % 7;
-  const gridStart = addDays(first, -mondayIdx(first));
-  const gridEnd = addDays(last, 6 - mondayIdx(last));
+  const leading = first.getDay();                  // 周日=0，本月 1 号前要补几个上月的日子
+  const gridStart = addDays(first, -leading);
+  const gridEnd = addDays(last, 6 - last.getDay());
   const days = {};
   const byDate = {};
   (d.courses || []).forEach(c => {
@@ -599,7 +599,7 @@ function renderCalendar(){
       <button data-mv="1">›</button>
     </div>
     <div class="cal">
-      <div class="cal-week">${WD_SHORT.map((w,i)=>`<span class="${i>=5?"we":""}">${w}</span>`).join("")}</div>
+      <div class="cal-week">${WD_SHORT.map((w,i)=>`<span class="${(i===0||i===6)?"we":""}">${w}</span>`).join("")}</div>
       <div class="cal-grid">${cells}</div>
     </div>
     ${syncStrip()}

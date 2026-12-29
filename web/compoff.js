@@ -25,21 +25,6 @@ const CO_STATUS = {
   used_expired: {text: "部分过期", cls: "warn"},
 };
 
-/* 今日页的小卡片 */
-function compoffCard(){
-  const co = coData();
-  if (!co) return "";
-  const soon = (co.expiring_soon || [])[0];
-  const sub = soon
-    ? `${coCn(soon.date)}那笔 ${coNum(soon.remaining)} 天 ${soon.expires_on.slice(5).replace("-", "月")}日到期`
-    : (co.planned_days ? `未来还有 ${coNum(co.planned_days)} 天预计可产生` : "点进去看每笔存休的来龙去脉");
-  return `<button class="co-mini" id="coMini">
-    <span class="t">存休</span>
-    <span class="v">${coNum(co.available)} 天</span>
-    <span class="t" style="font-size:11.5px;color:var(--ink-3)">${esc(sub)}</span>
-    <span class="arrow">›</span></button>`;
-}
-
 function renderCompoff(){
   const co = coData();
   if (!co) {

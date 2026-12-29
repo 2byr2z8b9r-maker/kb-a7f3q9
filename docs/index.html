@@ -257,11 +257,6 @@
   .co-dots{display:flex;gap:2px;justify-content:center;min-height:4px;margin-top:1px}
   .co-dots i{width:4px;height:4px;border-radius:50%;display:block}
   .co-dots i.earn{background:#12a05c} .co-dots i.use{background:#e8890c} .co-dots i.exp{background:#b6bec9}
-  .co-mini{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 14px;
-    margin-top:10px;display:flex;align-items:center;gap:10px;width:100%;text-align:left}
-  .co-mini .t{font-size:13px;color:var(--ink-2)}
-  .co-mini .v{margin-left:auto;font-size:15px;font-weight:650;color:var(--ok);font-variant-numeric:tabular-nums}
-  .co-mini .arrow{color:var(--ink-3);font-size:16px}
 
 </style>
 </head>
@@ -561,7 +556,7 @@ function renderToday(){
     ? `<div class="list">${list.map(c => courseItem(c, now)).join("")}</div>`
     : `<div class="empty">今天没有课。</div>`;
 
-  $("#main").innerHTML = `${installTip()}${hero}${syncStrip()}${compoffCard()}
+  $("#main").innerHTML = `${installTip()}${hero}${syncStrip()}
     <div class="sec-title">今天 · ${list.length} 节</div>${items}`;
   $("#headTitle").textContent = "今日";
   $("#headSub").textContent = `${WD[now.getDay()]} ${now.getMonth()+1}月${now.getDate()}日`;
@@ -904,7 +899,6 @@ document.addEventListener("click", ev => {
     const el = $("#installTip"); if (el) el.remove();
     return;
   }
-  if (ev.target.closest("#coMini")) { switchTab("co"); return; }
   if (ev.target.closest("#btnSync")) { doSync(); return; }
   if (ev.target.closest("#rowSyncNow")) { doSync(); return; }
 
@@ -950,21 +944,6 @@ const CO_STATUS = {
   partial_expired: {text: "部分过期", cls: "warn"},
   used_expired: {text: "部分过期", cls: "warn"},
 };
-
-/* 今日页的小卡片 */
-function compoffCard(){
-  const co = coData();
-  if (!co) return "";
-  const soon = (co.expiring_soon || [])[0];
-  const sub = soon
-    ? `${coCn(soon.date)}那笔 ${coNum(soon.remaining)} 天 ${soon.expires_on.slice(5).replace("-", "月")}日到期`
-    : (co.planned_days ? `未来还有 ${coNum(co.planned_days)} 天预计可产生` : "点进去看每笔存休的来龙去脉");
-  return `<button class="co-mini" id="coMini">
-    <span class="t">存休</span>
-    <span class="v">${coNum(co.available)} 天</span>
-    <span class="t" style="font-size:11.5px;color:var(--ink-3)">${esc(sub)}</span>
-    <span class="arrow">›</span></button>`;
-}
 
 function renderCompoff(){
   const co = coData();

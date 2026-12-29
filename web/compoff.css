@@ -34,8 +34,3 @@
   .co-dots{display:flex;gap:2px;justify-content:center;min-height:4px;margin-top:1px}
   .co-dots i{width:4px;height:4px;border-radius:50%;display:block}
   .co-dots i.earn{background:#12a05c} .co-dots i.use{background:#e8890c} .co-dots i.exp{background:#b6bec9}
-  .co-mini{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 14px;
-    margin-top:10px;display:flex;align-items:center;gap:10px;width:100%;text-align:left}
-  .co-mini .t{font-size:13px;color:var(--ink-2)}
-  .co-mini .v{margin-left:auto;font-size:15px;font-weight:650;color:var(--ok);font-variant-numeric:tabular-nums}
-  .co-mini .arrow{color:var(--ink-3);font-size:16px}

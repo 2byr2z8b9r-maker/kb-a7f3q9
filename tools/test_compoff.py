@@ -27,7 +27,8 @@ class TestCompoff(unittest.TestCase):
         """10-11 产生、1-11 到期；1-12 看就过期"""
         out = compoff.build([course("2026-10-11")], [], "2027-01-12")
         self.assertEqual(out["available"], 0)
-        self.assertEqual(out["expired_total"], 1)
+        # expired_total 含手工补录的 5 天历史过期，这里只看课表推出的部分
+        self.assertEqual(out["expired_total"] - out["legacy_expired_total"], 1)
         self.assertEqual(out["batches"][0]["expires_on"], "2027-01-11")
         self.assertEqual(out["batches"][0]["status"], "expired")
 
@@ -35,14 +36,14 @@ class TestCompoff(unittest.TestCase):
         """到期日当天仍可用"""
         out = compoff.build([course("2026-10-11")], [], "2027-01-11")
         self.assertEqual(out["available"], 1)
-        self.assertEqual(out["expired_total"], 0)
+        self.assertEqual(out["expired_total"] - out["legacy_expired_total"], 0)
 
     def test_fifo_and_expiry_together(self):
         """老批次过期后，新的调休只能扣新批次"""
         courses = [course("2026-10-11"), course("2026-12-05")]
         out = compoff.build(courses, [use("2027-01-12")], "2027-01-13")
         self.assertEqual(out["available"], 0)
-        self.assertEqual(out["expired_total"], 1)
+        self.assertEqual(out["expired_total"] - out["legacy_expired_total"], 1)
         old, new = out["batches"]
         self.assertEqual(old["status"], "expired")
         self.assertEqual(old["used"], 0)
@@ -148,6 +149,16 @@ class TestCompoff(unittest.TestCase):
         self.assertEqual(b["2026-11-21"]["remaining"], 0)
         self.assertEqual(b["2026-11-22"]["remaining"], 0.5)
 
+
+    def test_legacy_expired_five_days(self):
+        """手工补录的 5 天历史存休：只进「已过期」，不占可用余额"""
+        out = compoff.build([], [], "2026-12-29")
+        self.assertEqual(out["legacy_expired_total"], 5)
+        self.assertEqual(out["expired_total"], 5)
+        self.assertEqual(out["available"], 0)
+        self.assertEqual([x["date"] for x in out["legacy_expired"]],
+                         ["2025-12-27", "2026-01-25", "2026-01-31", "2026-02-01", "2026-02-07"])
+        self.assertFalse(any(f["kind"] == "expire" for f in out["flow"]))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

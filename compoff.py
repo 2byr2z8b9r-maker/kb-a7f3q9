@@ -27,8 +27,18 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-LEDGER_START = "2026-10-11"      # 台账起点：此前的存休已另行结算
+LEDGER_START = "2026-10-11"      # 台账起点：此后的存休按课表自动推算
 EXPIRE_MONTHS = 3
+
+# 手工补录：台账起点之前产生、且早就过期作废的存休（本人核对，共 5 天）
+# 这些不进可用余额，只在「已过期」里单独列出
+LEGACY_EXPIRED = [
+    ("2025-12-27", 1.0),
+    ("2026-01-25", 1.0),
+    ("2026-01-31", 1.0),
+    ("2026-02-01", 1.0),
+    ("2026-02-07", 1.0),
+]
 
 # 与前端 HOLI_RANGES / MAKEUP 保持一致（国务院办公厅节假日安排）
 HOLI_RANGES = [
@@ -183,7 +193,7 @@ def build(courses: list[dict[str, Any]], attendance: list[dict[str, Any]],
 
     ledger: list[dict[str, Any]] = []
     for b in batches:
-        ledger.append({"date": b["date"], "kind": "earn", "days": 1.0,
+        ledger.append({"date": b["date"], "kind": "earn", "days": b["earned"],
                        "label": b["label"], "place": b["place"], "ref": b["id"]})
     for u in uses:
         settle_expired(u["date"])
@@ -222,9 +232,19 @@ def build(courses: list[dict[str, Any]], attendance: list[dict[str, Any]],
         b["used"] = round(b["earned"] - b["remaining"] - b["expired"], 2)
         b["days_to_expire"] = (date.fromisoformat(b["expires_on"]) - t).days
 
+    # 手工补录的历史过期存休：单独一组，只计入「已过期」，不参与 FIFO、不进流水
+    legacy = []
+    for key, days in LEGACY_EXPIRED:
+        legacy.append({
+            "date": key, "label": rest_label(key), "days": days,
+            "expires_on": expire_on(date.fromisoformat(key)).isoformat(),
+            "legacy": True, "status": "expired",
+        })
+
     available = round(sum(b["remaining"] for b in batches), 2)
     used_total = round(sum(u["days"] for u in uses), 2)
-    expired_total = round(sum(b["expired"] for b in batches), 2)
+    legacy_expired_total = round(sum(x["days"] for x in legacy), 2)
+    expired_total = round(sum(b["expired"] for b in batches) + legacy_expired_total, 2)
     earned_total = round(sum(b["earned"] for b in batches), 2)
     uncovered = round(sum(u["uncovered"] for u in uses), 2)
     soon = [b for b in batches if b["remaining"] > 0 and 0 <= b["days_to_expire"] <= 14]
@@ -254,6 +274,7 @@ def build(courses: list[dict[str, Any]], attendance: list[dict[str, Any]],
         "earned_total": earned_total,
         "used_total": used_total,
         "expired_total": expired_total,
+        "legacy_expired_total": legacy_expired_total,
         "uncovered": uncovered,
         "planned": planned,
         "planned_days": round(sum(p["days"] for p in planned), 2),
@@ -262,6 +283,7 @@ def build(courses: list[dict[str, Any]], attendance: list[dict[str, Any]],
                            "expires_on": b["expires_on"], "days_to_expire": b["days_to_expire"]}
                           for b in soon],
         "batches": batches,
+        "legacy_expired": legacy,
         "uses": uses,
         "flow": flow,
         "attendance_count": len(attendance or []),

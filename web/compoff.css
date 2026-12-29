@@ -9,6 +9,16 @@
   .co-hero .num b{font-size:40px;font-weight:700;letter-spacing:-1px;line-height:1.1}
   .co-hero .num span{font-size:15px;opacity:.9}
   .co-hero .sub{font-size:12.5px;opacity:.92;margin-top:8px;line-height:1.55}
+  .co-stats.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .co-fold{margin-top:10px;background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+  .co-fold>summary{list-style:none;cursor:pointer;padding:13px 14px;font-size:13px;color:var(--ink-2);
+    display:flex;align-items:center;gap:6px}
+  .co-fold>summary::-webkit-details-marker{display:none}
+  .co-fold>summary::before{content:"›";color:var(--ink-3);font-size:15px;transition:transform .18s;display:inline-block}
+  .co-fold[open]>summary::before{transform:rotate(90deg)}
+  .co-fold[open]>summary{border-bottom:1px solid var(--line)}
+  .co-fold .list{padding:10px}
+  .co-fold .co-item{box-shadow:none;background:#f8fafc}
   .co-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
   .co-stat{background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:11px 8px;text-align:center}
   .co-stat b{display:block;font-size:19px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.3px}

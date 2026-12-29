@@ -22,6 +22,7 @@ from typing import Any
 
 import offcn
 import ics
+import compoff
 
 ROOT = Path(__file__).resolve().parent
 DOCS = ROOT / "docs"
@@ -252,6 +253,9 @@ async def fetch_all() -> list[dict[str, Any]]:
     except asyncio.TimeoutError:
         die(f"抓取超过 {FETCH_TIMEOUT:.0f} 秒没结束，已中止（MIS 太慢或网络卡住）")
     print(f"抓到 {len(raw)} 节课（{start} ~ {end}），统计：{fetcher.last_stats}")
+    attendance = getattr(fetcher, "attendance", []) or []
+    att_err = getattr(fetcher, "attendance_error", "")
+    print(f"考勤申请 {len(attendance)} 条" + (f"（抓取失败：{att_err}）" if att_err else ""))
     rows = []
     for c in raw:
         item = c.to_out()
@@ -260,7 +264,7 @@ async def fetch_all() -> list[dict[str, Any]]:
         rows.append(item)
     if not rows:
         die("一节课都没抓到，页面结构可能变了")
-    return rows
+    return rows, attendance, att_err
 
 
 def main() -> None:
@@ -270,11 +274,15 @@ def main() -> None:
     feed_name = f"feed{suffix}.ics"
     export_name = f"export{suffix}.ics"
 
-    rows = asyncio.run(fetch_all())
+    rows, attendance, att_err = asyncio.run(fetch_all())
     for r in rows:
         r.update(course_out(r))
 
     old = load_old()
+    if not attendance and (old.get("attendance") or {}).get("records"):
+        attendance = old["attendance"]["records"]
+        att_err = att_err or "本次未取到，沿用上次数据"
+        print(f"::warning::考勤本次没抓到，沿用 data.json 里上次的 {len(attendance)} 条")
     active_map, cancelled_map, removed_future = merge_courses(old, rows, datetime.now(TZ))
     active_map, dropped_active = dedupe_courses(active_map, "正常课表")
     cancelled_map, dropped_cancelled = dedupe_courses(cancelled_map, "已取消")
@@ -307,9 +315,15 @@ def main() -> None:
         keep = [c for c in old["recent_changes"] if c.get("uid") not in {n["uid"] for n in changes}]
         changes = (changes + keep)[:8]
 
+    # 存休台账：课表产生 + 考勤调休扣减 + FIFO + 3 个月过期
+    leave = compoff.build(active, attendance, today.isoformat())
+    print(f"存休：可用 {leave['available']} 天｜产生 {leave['earned_total']}｜"
+          f"已用 {leave['used_total']}｜过期 {leave['expired_total']}｜预计 {leave['planned_days']}")
+
     # 每天至少刷新一次（保证导入版日历的滚动窗口是新的，也避免 Actions 因长期无提交被停用）
     sig_src = json.dumps([[c["uid"], c["start_at"], c["end_at"], c.get("room"), c.get("title")]
                           for c in active + cancelled], ensure_ascii=False)
+    sig_src += json.dumps(attendance, ensure_ascii=False, sort_keys=True)
     sig = hashlib.sha1(sig_src.encode("utf-8")).hexdigest()[:16]
     sig_day = hashlib.sha1(f"{sig}|{today}".encode()).hexdigest()[:16]
 
@@ -321,6 +335,9 @@ def main() -> None:
         "courses": active,
         "cancelled": cancelled,
         "cancelled_count": len(cancelled),
+        "attendance": {"records": attendance, "count": len(attendance),
+                       "fetched_at": now_label, "error": att_err},
+        "compoff": leave,
         "recent_changes": changes,
         "stats": {"total": len(active) + len(cancelled), "active": len(active),
                   "cancelled": len(cancelled), "persisted": sum(1 for c in active if c.get("persisted")),
@@ -343,7 +360,9 @@ def main() -> None:
 
     # 内容没变就不动任何文件，避免 Actions 每半小时刷一条空提交
     payload["sig_day"] = sig_day
-    if old.get("sig_day") == sig_day and (DOCS / "data.json").exists():
+    # 存休余额会随「今天」变化（到期/新产生），所以把余额也纳入指纹，保证每天一定会重写
+    if old.get("sig_day") == sig_day and (old.get("compoff") or {}).get("available") == leave["available"] \
+            and (DOCS / "data.json").exists():
         print(f"课表没有变化（{len(active)} 节正常 / {len(cancelled)} 节已取消），不重复提交")
         print("::notice::课表无变化，本次跳过提交")
         return

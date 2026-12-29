@@ -221,6 +221,48 @@
     line-height:1.55;margin:2px 0 10px}
   .tip b{color:var(--ink);font-weight:600}
   .tip button{display:block;margin:8px 0 0 auto;color:var(--accent);font-weight:600;font-size:12.5px;padding:2px 2px}
+
+  /* ---------- 存休 ---------- */
+  .co-hero{background:linear-gradient(135deg,#0f9d6b,#2bb673 55%,#5cc26a);border-radius:20px;color:#fff;
+    padding:18px 18px 16px;box-shadow:0 10px 26px rgba(18,160,92,.2);position:relative;overflow:hidden}
+  .co-hero::after{content:"";position:absolute;right:-40px;top:-50px;width:150px;height:150px;border-radius:50%;
+    background:rgba(255,255,255,.14)}
+  .co-hero .lab{font-size:12px;letter-spacing:.4px;opacity:.85}
+  .co-hero .num{display:flex;align-items:baseline;gap:6px;margin-top:6px;font-variant-numeric:tabular-nums}
+  .co-hero .num b{font-size:40px;font-weight:700;letter-spacing:-1px;line-height:1.1}
+  .co-hero .num span{font-size:15px;opacity:.9}
+  .co-hero .sub{font-size:12.5px;opacity:.92;margin-top:8px;line-height:1.55}
+  .co-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+  .co-stat{background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:11px 8px;text-align:center}
+  .co-stat b{display:block;font-size:19px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+  .co-stat span{display:block;font-size:11.5px;color:var(--ink-3);margin-top:2px}
+  .co-stat.use b{color:var(--warn)} .co-stat.exp b{color:var(--ink-3)}
+  .co-warn{margin-top:10px;background:#fff4e5;border-radius:14px;padding:11px 13px;font-size:12.5px;
+    color:#8a5a10;line-height:1.6}
+  .co-item{background:var(--card);border-radius:var(--radius);padding:12px 14px;box-shadow:var(--shadow);
+    width:100%;text-align:left;display:block}
+  .co-item:active{transform:scale(.994)}
+  .co-line1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .co-date{font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.2px}
+  .co-right{margin-left:auto;font-size:14px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .co-right.open{color:var(--ok)} .co-right.used{color:var(--ink-3)} .co-right.exp{color:var(--ink-3)}
+  .co-meta{font-size:12px;color:var(--ink-2);margin-top:5px;line-height:1.6}
+  .co-sub{font-size:11.5px;color:var(--ink-3);margin-top:4px;line-height:1.6}
+  .co-uses{margin-top:9px;border-top:1px dashed var(--line);padding-top:8px;display:flex;flex-direction:column;gap:6px}
+  .co-use{font-size:12px;line-height:1.55;color:var(--ink-2);background:#f7f9fc;border-radius:9px;padding:7px 9px}
+  .co-use b{color:var(--warn);font-weight:600}
+  .co-use .src{color:var(--ink-3);font-size:11.5px;display:block;margin-top:2px}
+  .co-flow{font-size:12px;color:var(--ink-3)}
+  .co-rule{font-size:12px;color:var(--ink-3);line-height:1.8;padding:12px 4px 0}
+  .co-dots{display:flex;gap:2px;justify-content:center;min-height:4px;margin-top:1px}
+  .co-dots i{width:4px;height:4px;border-radius:50%;display:block}
+  .co-dots i.earn{background:#12a05c} .co-dots i.use{background:#e8890c} .co-dots i.exp{background:#b6bec9}
+  .co-mini{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 14px;
+    margin-top:10px;display:flex;align-items:center;gap:10px;width:100%;text-align:left}
+  .co-mini .t{font-size:13px;color:var(--ink-2)}
+  .co-mini .v{margin-left:auto;font-size:15px;font-weight:650;color:var(--ok);font-variant-numeric:tabular-nums}
+  .co-mini .arrow{color:var(--ink-3);font-size:16px}
+
 </style>
 </head>
 <body>
@@ -247,6 +289,10 @@
   <button data-tab="cal">
     <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18M8 14h1M12 14h1M16 14h1M8 18h1M12 18h1"/></svg>
     <span>日历</span>
+  </button>
+  <button data-tab="co">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    <span>存休</span>
   </button>
   <button data-tab="cx">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>
@@ -515,7 +561,7 @@ function renderToday(){
     ? `<div class="list">${list.map(c => courseItem(c, now)).join("")}</div>`
     : `<div class="empty">今天没有课。</div>`;
 
-  $("#main").innerHTML = `${installTip()}${hero}${syncStrip()}
+  $("#main").innerHTML = `${installTip()}${hero}${syncStrip()}${compoffCard()}
     <div class="sec-title">今天 · ${list.length} 节</div>${items}`;
   $("#headTitle").textContent = "今日";
   $("#headSub").textContent = `${WD[now.getDay()]} ${now.getMonth()+1}月${now.getDate()}日`;
@@ -647,8 +693,9 @@ function renderCalendar(){
     }).join("");
     if (list.length > 3) chips += `<span class="more">+${list.length - 3}</span>`;
 
+    const coMark = coDayMarks(key);
     cells += `<button class="${classes.join(" ")}" data-day="${key}">
-      <span class="num">${d.getDate()}</span>${labHtml}${chips}</button>`;
+      <span class="num">${d.getDate()}</span>${labHtml}${chips}${coMark.dots}</button>`;
   }
 
   $("#main").innerHTML = `
@@ -665,7 +712,7 @@ function renderCalendar(){
       <div class="cal-grid">${cells}</div>
     </div>
     ${syncStrip()}
-    <div class="hint" style="padding-left:2px">点某一天看当天课表 · 浅色＝上/下月 · 蓝底＝周末 · 红底＝法定节假日 · 「班」＝调休上班</div>`;
+    <div class="hint" style="padding-left:2px">点某一天看当天课表 · 浅色＝上/下月 · 蓝底＝周末 · 红底＝法定节假日 · 「班」＝调休上班 · 绿点＝产生存休 · 橙点＝调休 · 灰点＝存休到期</div>`;
 
   $("#headTitle").textContent = "日历";
   $("#headSub").textContent = `${y}年${m}月 · ${monthCreditsText}`;
@@ -678,7 +725,9 @@ async function openDay(key){
   const dayTag = kind === "makeup" ? `<span class="tag gray">调休上班</span>`
                : lab ? `<span class="tag warn">${esc(lab.text)}</span>`
                : kind === "off" ? `<span class="tag gray">周末</span>` : "";
-  const head = `<h3>${d.getMonth()+1}月${d.getDate()}日 ${WD[d.getDay()]} ${dayTag}</h3>`;
+  const coNote = coDayMarks(key).text;
+  const head = `<h3>${d.getMonth()+1}月${d.getDate()}日 ${WD[d.getDay()]} ${dayTag}</h3>
+    ${coNote ? `<div class="meta" style="color:var(--ok)">${esc(coNote)}</div>` : ""}`;
   showSheet(true);
   $("#sheetBody").innerHTML = list.length
     ? `${head}<div class="meta">${list.length} 节课</div>
@@ -855,6 +904,7 @@ document.addEventListener("click", ev => {
     const el = $("#installTip"); if (el) el.remove();
     return;
   }
+  if (ev.target.closest("#coMini")) { switchTab("co"); return; }
   if (ev.target.closest("#btnSync")) { doSync(); return; }
   if (ev.target.closest("#rowSyncNow")) { doSync(); return; }
 
@@ -874,12 +924,180 @@ document.addEventListener("click", ev => {
 
 $("#mask").onclick = () => showSheet(false);
 
+/* ============================================================
+   存休（调休）台账
+   数据来自 data.json 的 compoff：后端 compoff.py 已按
+   「休息日上课产生 1 天 → 调休 FIFO 扣减 → 3 个月过期」算好。
+   这里只负责展示，并兜底：万一后端没算，就在浏览器里现算一份简版。
+   ============================================================ */
+function coData(){
+  const d = state.data || {};
+  if (d.compoff && d.compoff.batches) return d.compoff;
+  return null;
+}
+function coNum(n){
+  const v = Math.round((Number(n) || 0) * 100) / 100;
+  return String(v).replace(/\.0+$/, "").replace(/(\.\d)0$/, "$1");
+}
+function coCn(day){                       // 2026-11-08 → 11月8日 周日
+  const d = new Date(day + "T00:00:00");
+  return `${d.getMonth()+1}月${d.getDate()}日 ${WD[d.getDay()]}`;
+}
+const CO_STATUS = {
+  open: {text: "可用", cls: ""},
+  used: {text: "已用完", cls: "gray"},
+  expired: {text: "已过期", cls: "gray"},
+  partial_expired: {text: "部分过期", cls: "warn"},
+  used_expired: {text: "部分过期", cls: "warn"},
+};
+
+/* 今日页的小卡片 */
+function compoffCard(){
+  const co = coData();
+  if (!co) return "";
+  const soon = (co.expiring_soon || [])[0];
+  const sub = soon
+    ? `${coCn(soon.date)}那笔 ${coNum(soon.remaining)} 天 ${soon.expires_on.slice(5).replace("-", "月")}日到期`
+    : (co.planned_days ? `未来还有 ${coNum(co.planned_days)} 天预计可产生` : "点进去看每笔存休的来龙去脉");
+  return `<button class="co-mini" id="coMini">
+    <span class="t">存休</span>
+    <span class="v">${coNum(co.available)} 天</span>
+    <span class="t" style="font-size:11.5px;color:var(--ink-3)">${esc(sub)}</span>
+    <span class="arrow">›</span></button>`;
+}
+
+function renderCompoff(){
+  const co = coData();
+  if (!co) {
+    $("#main").innerHTML = `<div class="empty">还没有存休数据。<br>点右上角刷新，让后台抓一次课表和考勤就有了。</div>`;
+    $("#headTitle").textContent = "存休";
+    $("#headSub").textContent = "—";
+    return;
+  }
+  const batches = co.batches || [];
+  const uses = co.uses || [];
+  const soon = co.expiring_soon || [];
+  const pending = co.pending_use || [];
+
+  const hero = `<div class="co-hero">
+    <div class="lab">当前可用存休</div>
+    <div class="num"><b>${coNum(co.available)}</b><span>天</span></div>
+    <div class="sub">截至 ${coCn(co.as_of)}${co.planned_days ? ` · 之后预计再产生 ${coNum(co.planned_days)} 天` : ""}</div>
+  </div>
+  <div class="co-stats">
+    <div class="co-stat"><b>${coNum(co.earned_total)}</b><span>累计产生</span></div>
+    <div class="co-stat use"><b>${coNum(co.used_total)}</b><span>已使用</span></div>
+    <div class="co-stat exp"><b>${coNum(co.expired_total)}</b><span>已过期</span></div>
+  </div>`;
+
+  const noAtt = !co.attendance_count
+    ? `<div class="co-warn">这次没抓到考勤申请，「已使用」可能不全。点右上角刷新重试，余额以抓全考勤后为准。</div>` : "";
+  const warn = noAtt + soon.map(b => `<div class="co-warn">⏰ ${coCn(b.date)} 产生的存休还剩 <b>${coNum(b.remaining)} 天</b>，
+    ${coCn(b.expires_on)} 到期（还有 ${b.days_to_expire} 天），不用就作废了。</div>`).join("")
+    + (co.uncovered > 0 ? `<div class="co-warn">有 ${coNum(co.uncovered)} 天调休当时余额不足，已按透支记录。</div>` : "");
+
+  /* ---- 每笔存休：哪天产生、哪天到期、被哪天用掉 ---- */
+  const batchHtml = batches.slice().reverse().map(b => {
+    const st = CO_STATUS[b.status] || CO_STATUS.open;
+    const right = b.remaining > 0
+      ? `<span class="co-right open">剩 ${coNum(b.remaining)} 天</span>` : "";
+    const usesHtml = (b.uses || []).length
+      ? `<div class="co-uses">${b.uses.map(u =>
+          `<div class="co-use">${coCn(u.date)} 用了 <b>${coNum(u.days)} 天</b>${u.reason ? ` · ${esc(u.reason)}` : ""}</div>`
+        ).join("")}</div>`
+      : "";
+    const expiredNote = b.expired > 0
+      ? `<div class="co-sub" style="color:var(--warn)">其中 ${coNum(b.expired)} 天到 ${b.expires_on} 没用完，已过期</div>` : "";
+    return `<div class="co-item" data-co="${b.date}">
+      <div class="co-line1">
+        <span class="co-date">${coCn(b.date)}</span>
+        <span class="tag">${esc(b.label || "周末")}</span>
+        <span class="tag ${st.cls}">${st.text}</span>${right}
+      </div>
+      <div class="co-meta">产生 ${coNum(b.earned)} 天 · ${esc(b.place || "")}${b.sessions ? ` · ${b.sessions} 节课` : ""}</div>
+      <div class="co-sub">${esc(b.span || "")}${b.titles && b.titles[0] ? ` · ${esc(b.titles[0])}` : ""}</div>
+      <div class="co-sub">到期日 ${coCn(b.expires_on)}（产生后 ${co.expire_months} 个月）</div>
+      ${expiredNote}${usesHtml}
+    </div>`;
+  }).join("");
+
+  /* ---- 使用记录：哪天休的、扣的是哪天产生的 ---- */
+  const useHtml = uses.slice().reverse().map(u => {
+    const src = (u.taken || []).map(t =>
+      `${coCn(t.earned_date)}的 ${coNum(t.days)} 天`).join(" + ");
+    return `<div class="co-item">
+      <div class="co-line1"><span class="co-date">${coCn(u.date)}</span>
+        <span class="tag warn">调休</span>
+        <span class="co-right" style="color:var(--warn)">− ${coNum(u.days)} 天</span></div>
+      <div class="co-meta">${esc(u.reason || "")}</div>
+      <div class="co-sub">消耗：${src ? esc(src) : "当时没有可用存休"}${u.uncovered > 0 ? `（透支 ${coNum(u.uncovered)} 天）` : ""}</div>
+    </div>`;
+  }).join("");
+
+  const planHtml = (co.planned || []).length ? `
+    <div class="sec-title">预计产生（还没到，先不算进余额）</div>
+    ${co.planned.map(p => `<div class="co-item">
+      <div class="co-line1"><span class="co-date">${coCn(p.date)}</span>
+        <span class="tag">${esc(p.label || "周末")}</span><span class="tag gray">预计</span>
+        <span class="co-right open">+ ${coNum(p.days)} 天</span></div>
+      <div class="co-meta">${esc(p.place || "")} · ${p.sessions} 节课 ${esc(p.span || "")}</div>
+    </div>`).join("")}` : "";
+
+  const pendingHtml = pending.length ? `
+    <div class="sec-title">待审批的调休（批了才扣）</div>
+    ${pending.map(u => `<div class="co-item">
+      <div class="co-line1"><span class="co-date">${coCn(u.date)}</span>
+        <span class="tag gray">${esc(u.status)}</span>
+        <span class="co-right">${coNum(u.days)} 天</span></div>
+      <div class="co-meta">${esc(u.reason || "")}</div></div>`).join("")}` : "";
+
+  $("#main").innerHTML = `${hero}${warn}
+    <div class="sec-title">存休明细 · ${batches.length} 笔（新的在前）</div>
+    <div class="list">${batchHtml || '<div class="empty">还没有存休</div>'}</div>
+    <div class="sec-title">使用记录 · ${uses.length} 次</div>
+    <div class="list">${useHtml || '<div class="empty">还没用过调休</div>'}</div>
+    ${planHtml}${pendingHtml}
+    <div class="co-rule">
+      规则：① 周末或法定节假日有课 → 产生 1 天存休，一天只算一次，不按节数叠加；<br>
+      ② 调休申请审批通过后扣减，<b>优先消耗最早产生</b>的那一笔；<br>
+      ③ 每笔存休产生后 ${co.expire_months} 个月到期，到期没用完的部分单独标为「已过期」；<br>
+      ④ 台账自 ${co.ledger_start} 起算，更早的存休已另行结算。
+    </div>
+    ${syncStrip()}`;
+  $("#headTitle").textContent = "存休";
+  $("#headSub").textContent = `可用 ${coNum(co.available)} 天 · 已用 ${coNum(co.used_total)} · 过期 ${coNum(co.expired_total)}`;
+}
+
+/* 日历格子上的小圆点：绿=产生 橙=使用 灰=过期 */
+function coDayMarks(key){
+  const co = coData();
+  if (!co) return {dots: "", text: ""};
+  let earn = 0, use = 0, exp = 0;
+  (co.batches || []).forEach(b => { if (b.date === key) earn += b.earned; });
+  (co.uses || []).forEach(u => { if (u.date === key) use += u.days; });
+  (co.batches || []).forEach(b => {
+    if (b.expired > 0 && b.expires_on === key) exp += b.expired;
+  });
+  (co.planned || []).forEach(p => { /* 未来的不标点，避免误以为已产生 */ });
+  let dots = "";
+  if (earn) dots += '<i class="earn"></i>';
+  if (use) dots += '<i class="use"></i>';
+  if (exp) dots += '<i class="exp"></i>';
+  const bits = [];
+  if (earn) bits.push(`这天休息日上课产生 ${coNum(earn)} 天存休`);
+  if (use) bits.push(`这天调休 ${coNum(use)} 天`);
+  if (exp) bits.push(`有 ${coNum(exp)} 天存休在这天到期作废`);
+  return {dots: dots ? `<span class="co-dots">${dots}</span>` : "", text: bits.join("；")};
+}
+
 function switchTab(tab){
   state.tab = tab;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
   if (tab === "today") renderToday();
   else if (tab === "cal") {
     loadMonth().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+  } else if (tab === "co") {
+    renderCompoff();
   } else if (tab === "cx") {
     loadCancelled().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
   } else renderMe();

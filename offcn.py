@@ -145,6 +145,14 @@ class OffcnFetcher(BaseFetcher):
                     row["kind"] = kind
                 records.extend(rows)
 
+            # 考勤申请（算存休的扣减要用）。考勤页偶尔抽风，抓不到不拖累课表
+            self.attendance = []
+            self.attendance_error = ""
+            try:
+                self.attendance = self._collect_attendance(client)
+            except Exception as exc:  # noqa: BLE001
+                self.attendance_error = str(exc)
+
             self._save_session(client)
 
         if not records:
@@ -381,3 +389,43 @@ class OffcnFetcher(BaseFetcher):
                      "subject": rec["subject"], "raw_time": rec["raw_time"]},
             ))
         return out
+
+    # ---------------------------------------------------------------- 考勤申请
+    def _collect_attendance(self, client: httpx.Client) -> list[dict[str, Any]]:
+        """MIS「考勤 → 考勤申请」列表：/Attendance/report-main/list?page=N
+
+        表格列：姓名 / 申请类别 / 起止日期 / 总天数 / 申请时间 / 申请原因 / 审批状态 / 操作
+        起止日期形如「2026-11-07上午 至 2026-11-08下午」，存休引擎靠这个区间算天数。
+        只抓列表（只读），不发起、不修改任何申请。
+        """
+        path = "/Attendance/report-main/list"
+        rows: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for page in range(1, self.max_pages + 1):
+            try:
+                r = client.get(f"{self.base}{path}?page={page}")
+            except httpx.HTTPError as exc:
+                raise FetchError(f"打开考勤申请第 {page} 页失败：{exc}") from exc
+            soup = BeautifulSoup(r.text, "lxml")
+            table = soup.select_one("table.zg_tb1")
+            if not table:
+                break
+            got = 0
+            for tr in table.select("tr"):
+                cells = [_clean(td.get_text(" ", strip=True)) for td in tr.find_all("td")]
+                if len(cells) < 7 or not cells[0]:
+                    continue
+                rec = {
+                    "who": cells[0], "cate": cells[1], "range": cells[2],
+                    "days": cells[3], "apply_at": cells[4],
+                    "reason": cells[5], "status": cells[6],
+                }
+                key = "|".join(rec.values())
+                if key in seen:
+                    continue
+                seen.add(key)
+                rows.append(rec)
+                got += 1
+            if not got:
+                break
+        return rows

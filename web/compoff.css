@@ -1,0 +1,41 @@
+
+  /* ---------- 存休 ---------- */
+  .co-hero{background:linear-gradient(135deg,#0f9d6b,#2bb673 55%,#5cc26a);border-radius:20px;color:#fff;
+    padding:18px 18px 16px;box-shadow:0 10px 26px rgba(18,160,92,.2);position:relative;overflow:hidden}
+  .co-hero::after{content:"";position:absolute;right:-40px;top:-50px;width:150px;height:150px;border-radius:50%;
+    background:rgba(255,255,255,.14)}
+  .co-hero .lab{font-size:12px;letter-spacing:.4px;opacity:.85}
+  .co-hero .num{display:flex;align-items:baseline;gap:6px;margin-top:6px;font-variant-numeric:tabular-nums}
+  .co-hero .num b{font-size:40px;font-weight:700;letter-spacing:-1px;line-height:1.1}
+  .co-hero .num span{font-size:15px;opacity:.9}
+  .co-hero .sub{font-size:12.5px;opacity:.92;margin-top:8px;line-height:1.55}
+  .co-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+  .co-stat{background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:11px 8px;text-align:center}
+  .co-stat b{display:block;font-size:19px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+  .co-stat span{display:block;font-size:11.5px;color:var(--ink-3);margin-top:2px}
+  .co-stat.use b{color:var(--warn)} .co-stat.exp b{color:var(--ink-3)}
+  .co-warn{margin-top:10px;background:#fff4e5;border-radius:14px;padding:11px 13px;font-size:12.5px;
+    color:#8a5a10;line-height:1.6}
+  .co-item{background:var(--card);border-radius:var(--radius);padding:12px 14px;box-shadow:var(--shadow);
+    width:100%;text-align:left;display:block}
+  .co-item:active{transform:scale(.994)}
+  .co-line1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .co-date{font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.2px}
+  .co-right{margin-left:auto;font-size:14px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .co-right.open{color:var(--ok)} .co-right.used{color:var(--ink-3)} .co-right.exp{color:var(--ink-3)}
+  .co-meta{font-size:12px;color:var(--ink-2);margin-top:5px;line-height:1.6}
+  .co-sub{font-size:11.5px;color:var(--ink-3);margin-top:4px;line-height:1.6}
+  .co-uses{margin-top:9px;border-top:1px dashed var(--line);padding-top:8px;display:flex;flex-direction:column;gap:6px}
+  .co-use{font-size:12px;line-height:1.55;color:var(--ink-2);background:#f7f9fc;border-radius:9px;padding:7px 9px}
+  .co-use b{color:var(--warn);font-weight:600}
+  .co-use .src{color:var(--ink-3);font-size:11.5px;display:block;margin-top:2px}
+  .co-flow{font-size:12px;color:var(--ink-3)}
+  .co-rule{font-size:12px;color:var(--ink-3);line-height:1.8;padding:12px 4px 0}
+  .co-dots{display:flex;gap:2px;justify-content:center;min-height:4px;margin-top:1px}
+  .co-dots i{width:4px;height:4px;border-radius:50%;display:block}
+  .co-dots i.earn{background:#12a05c} .co-dots i.use{background:#e8890c} .co-dots i.exp{background:#b6bec9}
+  .co-mini{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:12px 14px;
+    margin-top:10px;display:flex;align-items:center;gap:10px;width:100%;text-align:left}
+  .co-mini .t{font-size:13px;color:var(--ink-2)}
+  .co-mini .v{margin-left:auto;font-size:15px;font-weight:650;color:var(--ok);font-variant-numeric:tabular-nums}
+  .co-mini .arrow{color:var(--ink-3);font-size:16px}

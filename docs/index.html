@@ -266,9 +266,6 @@
   .co-use .src{color:var(--ink-3);font-size:11.5px;display:block;margin-top:2px}
   .co-flow{font-size:12px;color:var(--ink-3)}
   .co-rule{font-size:12px;color:var(--ink-3);line-height:1.8;padding:12px 4px 0}
-  .co-dots{display:flex;gap:2px;justify-content:center;min-height:4px;margin-top:1px}
-  .co-dots i{width:4px;height:4px;border-radius:50%;display:block}
-  .co-dots i.earn{background:#12a05c} .co-dots i.use{background:#e8890c} .co-dots i.exp{background:#b6bec9}
 
 </style>
 </head>
@@ -696,9 +693,8 @@ function renderCalendar(){
     }).join("");
     if (list.length > 3) chips += `<span class="more">+${list.length - 3}</span>`;
 
-    const coMark = coDayMarks(key);
     cells += `<button class="${classes.join(" ")}" data-day="${key}">
-      <span class="num">${d.getDate()}</span>${labHtml}${chips}${coMark.dots}</button>`;
+      <span class="num">${d.getDate()}</span>${labHtml}${chips}</button>`;
   }
 
   $("#main").innerHTML = `
@@ -715,7 +711,7 @@ function renderCalendar(){
       <div class="cal-grid">${cells}</div>
     </div>
     ${syncStrip()}
-    <div class="hint" style="padding-left:2px">点某一天看当天课表 · 浅色＝上/下月 · 蓝底＝周末 · 红底＝法定节假日 · 「班」＝调休上班 · 绿点＝产生存休 · 橙点＝调休 · 灰点＝存休到期</div>`;
+    <div class="hint" style="padding-left:2px">点某一天看当天课表 · 浅色＝上/下月 · 蓝底＝周末 · 红底＝法定节假日 · 「班」＝调休上班</div>`;
 
   $("#headTitle").textContent = "日历";
   $("#headSub").textContent = `${y}年${m}月 · ${monthCreditsText}`;
@@ -728,9 +724,7 @@ async function openDay(key){
   const dayTag = kind === "makeup" ? `<span class="tag gray">调休上班</span>`
                : lab ? `<span class="tag warn">${esc(lab.text)}</span>`
                : kind === "off" ? `<span class="tag gray">周末</span>` : "";
-  const coNote = coDayMarks(key).text;
-  const head = `<h3>${d.getMonth()+1}月${d.getDate()}日 ${WD[d.getDay()]} ${dayTag}</h3>
-    ${coNote ? `<div class="meta" style="color:var(--ok)">${esc(coNote)}</div>` : ""}`;
+  const head = `<h3>${d.getMonth()+1}月${d.getDate()}日 ${WD[d.getDay()]} ${dayTag}</h3>`;
   showSheet(true);
   $("#sheetBody").innerHTML = list.length
     ? `${head}<div class="meta">${list.length} 节课</div>
@@ -1098,28 +1092,6 @@ function renderCompoff(){
     ${syncStrip()}`;
   $("#headTitle").textContent = "存休";
   $("#headSub").textContent = `可用 ${coNum(co.available)} 天 · 未产生 ${coNum(co.planned_days)} · 过期 ${coNum(co.expired_total)}`;
-}
-
-/* 日历格子上的小圆点：绿=产生 橙=使用 灰=过期 */
-function coDayMarks(key){
-  const co = coData();
-  if (!co) return {dots: "", text: ""};
-  let earn = 0, use = 0, exp = 0;
-  (co.batches || []).forEach(b => { if (b.date === key) earn += b.earned; });
-  (co.uses || []).forEach(u => { if (u.date === key) use += u.days; });
-  (co.batches || []).forEach(b => {
-    if (b.expired > 0 && b.expires_on === key) exp += b.expired;
-  });
-  (co.planned || []).forEach(p => { /* 未来的不标点，避免误以为已产生 */ });
-  let dots = "";
-  if (earn) dots += '<i class="earn"></i>';
-  if (use) dots += '<i class="use"></i>';
-  if (exp) dots += '<i class="exp"></i>';
-  const bits = [];
-  if (earn) bits.push(`这天休息日上课产生 ${coNum(earn)} 天存休`);
-  if (use) bits.push(`这天调休 ${coNum(use)} 天`);
-  if (exp) bits.push(`有 ${coNum(exp)} 天存休在这天到期作废`);
-  return {dots: dots ? `<span class="co-dots">${dots}</span>` : "", text: bits.join("；")};
 }
 
 function switchTab(tab){

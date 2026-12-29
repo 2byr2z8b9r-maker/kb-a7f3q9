@@ -154,24 +154,3 @@ function renderCompoff(){
   $("#headSub").textContent = `可用 ${coNum(co.available)} 天 · 未产生 ${coNum(co.planned_days)} · 过期 ${coNum(co.expired_total)}`;
 }
 
-/* 日历格子上的小圆点：绿=产生 橙=使用 灰=过期 */
-function coDayMarks(key){
-  const co = coData();
-  if (!co) return {dots: "", text: ""};
-  let earn = 0, use = 0, exp = 0;
-  (co.batches || []).forEach(b => { if (b.date === key) earn += b.earned; });
-  (co.uses || []).forEach(u => { if (u.date === key) use += u.days; });
-  (co.batches || []).forEach(b => {
-    if (b.expired > 0 && b.expires_on === key) exp += b.expired;
-  });
-  (co.planned || []).forEach(p => { /* 未来的不标点，避免误以为已产生 */ });
-  let dots = "";
-  if (earn) dots += '<i class="earn"></i>';
-  if (use) dots += '<i class="use"></i>';
-  if (exp) dots += '<i class="exp"></i>';
-  const bits = [];
-  if (earn) bits.push(`这天休息日上课产生 ${coNum(earn)} 天存休`);
-  if (use) bits.push(`这天调休 ${coNum(use)} 天`);
-  if (exp) bits.push(`有 ${coNum(exp)} 天存休在这天到期作废`);
-  return {dots: dots ? `<span class="co-dots">${dots}</span>` : "", text: bits.join("；")};
-}

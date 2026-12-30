@@ -830,18 +830,20 @@ function renderMe(){
         <span class="s">点一下会立刻让 GitHub 去中公抓一次（手动刷新不受 9–18 点限制）；更新令牌只存这台设备</span></span><span class="chev">›</span></button>
     </div>
 
-    <div class="sec-title">最近变动</div>
-    <div class="card">
-      ${changed.length
+    <details class="co-fold">
+      <summary>最近变动 · ${changed.length} 条（点开看）</summary>
+      <div class="card" style="box-shadow:none;border-radius:0">
+        ${changed.length
         ? changed.slice(0,8).map(c => {
-            const label = ({new:"新增", changed:"调课", cancelled:"停课", removed:"撤排"})[c.change_type] || "变动";
-            const cls = c.change_type === "new" ? "gray" : (c.change_type === "cancelled" || c.change_type === "removed" ? "warn" : "");
-            return `<div class="kv"><span><span class="tag ${cls}">${label}</span> ${esc(c.title)}
-              <br><span style="color:var(--ink-3);font-size:12px">${esc(c.detail)}</span></span>
-              <span style="font-size:12px;color:var(--ink-3)">${(c.at||"").slice(5,16).replace("T"," ")}</span></div>`;
-          }).join("")
-        : `<div class="kv"><span>还没有变动记录</span><span></span></div>`}
-    </div>
+          const label = ({new:"新增", changed:"调课", cancelled:"停课", removed:"撤排"})[c.change_type] || "变动";
+          const cls = c.change_type === "new" ? "gray" : (c.change_type === "cancelled" || c.change_type === "removed" ? "warn" : "");
+          return `<div class="kv"><span><span class="tag ${cls}">${label}</span> ${esc(c.title)}
+            <br><span style="color:var(--ink-3);font-size:12px">${esc(c.detail)}</span></span>
+            <span style="font-size:12px;color:var(--ink-3)">${(c.at||"").slice(5,16).replace("T"," ")}</span></div>`;
+        }).join("")
+          : `<div class="kv"><span>还没有变动记录</span><span></span></div>`}
+      </div>
+    </details>
     <div class="hint">这一版没有服务器：课表在 GitHub 上定时抓取后变成静态文件，所以你电脑关机也能看。</div>
   `;
   $("#headTitle").textContent = "我的";

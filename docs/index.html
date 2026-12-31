@@ -59,7 +59,7 @@
 
   main{padding:6px 16px 8px;position:relative;z-index:2;background:var(--bg)}
   /* 拖动时贴在旁边的那一页：连页头一起整页画出来，跟着手指一起走 */
-  .swPane{position:absolute;left:0;width:100%;box-sizing:border-box;z-index:25;
+  .swPane{position:absolute;left:0;width:100%;box-sizing:border-box;z-index:25;contain:strict;
     background:var(--bg);pointer-events:none;overflow:hidden;will-change:transform}
   .swPane .paneBody{padding:6px 16px 8px}
   .swPane header{position:absolute;top:0;left:0;width:100%;pointer-events:none;

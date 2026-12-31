@@ -1193,13 +1193,21 @@ function buildPane(tab){
   return p;
 }
 
-function ensurePre(tab){
+function ensurePre(tab, warm){
   const k = preKey(tab);
   let r = PRE[tab];
   if (r && r.el.isConnected && r.key === k) return r.el;
   if (r && r.el.isConnected) r.el.remove();
   const el = buildPane(tab);
   PRE[tab] = {el, key: k};
+  if (warm) {                                   // 先在屏幕里透明地画一帧，滑动时就不用现画了
+    el.style.opacity = "0";
+    el.style.transform = "translateX(0px)";
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      el.style.transform = "translateX(150vw)";
+      el.style.opacity = "";
+    }));
+  }
   return el;
 }
 
@@ -1213,7 +1221,7 @@ function prepStep(){
   if (sw || swBusy) { preTimer = setTimeout(prepStep, 600); return; }
   const todo = TAB_ORDER.filter(t => { const r = PRE[t]; return !r || !r.el.isConnected || r.key !== preKey(t); });
   if (!todo.length) return;
-  ensurePre(todo[0]);
+  ensurePre(todo[0], true);
   if (todo.length > 1) preTimer = setTimeout(prepStep, 280);
 }
 

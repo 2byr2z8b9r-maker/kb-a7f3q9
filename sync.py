@@ -66,6 +66,7 @@ def load_old() -> dict[str, Any]:
 
 
 REFRESH_KEEP = 50          # 最近刷新页最多保留多少条记录
+REFRESH_DETAIL_KEEP = 12   # 每条刷新记录里最多存多少条变动明细
 
 
 def load_refreshes() -> list[dict[str, Any]]:
@@ -392,12 +393,18 @@ def main() -> None:
     # 最近刷新记录：不管有没有变化都记一条，供「我的 → 最近刷新」折页使用
     trigger = "manual" if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" else "auto"
     log = load_refreshes()
+    this_time = [c for c in changes if c.get("at") == now_label]
     if not log or log[0].get("at") != now_label:
         log.insert(0, {
             "at": now_label,
             "trigger": trigger,
             "changed": not unchanged,
-            "new_changes": len([c for c in changes if c.get("at") == now_label]),
+            "new_changes": len(this_time),
+            # 这一次刷新具体改了哪几节：前端点开「有更新」那条就能看到，
+            # 不用再去「最近变动」里翻。只留类型/标题/说明，最多 REFRESH_DETAIL_KEEP 条。
+            "changes": [{"type": c.get("change_type") or "changed",
+                         "title": c.get("title") or "",
+                         "detail": c.get("detail") or ""} for c in this_time[:REFRESH_DETAIL_KEEP]],
             "courses": len(active),
             "cancelled": len(cancelled),
         })

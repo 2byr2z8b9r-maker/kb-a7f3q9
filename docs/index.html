@@ -174,6 +174,7 @@
   .row .chev{color:var(--ink-3);font-size:15px;flex:0 0 auto}
   .kv{display:flex;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:13.5px}
   .kv:last-child{border-bottom:0}
+  .kv.kv-lg{font-size:14.5px}
   .kv span:last-child{color:var(--ink-2);text-align:right;word-break:break-all}
 
   /* ---------- 底部导航 ---------- */
@@ -263,6 +264,8 @@
   .rf-r .up{color:var(--ok);font-weight:600}
   .rf-r .pd,.rf-r .pg{width:6px;height:6px;border-radius:50%;flex:0 0 6px}
   .rf-r .pd{background:var(--ok)} .rf-r .pg{background:#d6dbe3}
+  .rf-row.tap:active{background:#f7f9fc}
+  .rf-go{color:var(--ink-3);font-size:15px;margin-left:2px;flex:0 0 auto}
   .chg{padding:11px 14px;border-bottom:1px solid var(--line)}
   .chg:last-child{border-bottom:0}
   .chg-top{display:flex;align-items:flex-start;gap:8px}
@@ -862,7 +865,7 @@ function renderMe(){
 
     <div class="sec-title">数据</div>
     <div class="card">
-      <div class="kv"><span>数据来源</span><span>中公 MIS 排课系统</span></div>
+      <div class="kv kv-lg"><span>数据来源</span><span>中公 MIS 排课系统</span></div>
       <button class="row" id="rowSyncNow"><span class="grow"><span class="t">立即更新</span></span><span class="chev">›</span></button>
       <button class="row" id="rowRf"><span class="grow"><span class="t">最近刷新</span></span><span class="chev">›</span></button>
       <button class="row" id="rowChg"><span class="grow"><span class="t">最近变动</span></span><span class="chev">›</span></button>
@@ -925,13 +928,52 @@ function renderRefresh(){
           const res = x.changed
             ? `<span class="rf-r"><span class="pd"></span><span class="up">有更新</span>${x.new_changes ? `<b>· ${x.new_changes} 处</b>` : ""}</span>`
             : `<span class="rf-r"><span class="pg"></span>无变化</span>`;
-          return `<div class="rf-row${isMan ? " man" : ""}"><span class="rf-t">${hmOf(x.at)}</span>
-            <span class="rf-m${isMan ? " man" : ""}">${isMan ? "手动" : "自动"}</span>${res}</div>`;
+          const go = x.changed ? `<span class="rf-go">›</span>` : "";
+          return `<div class="rf-row${isMan ? " man" : ""}${x.changed ? " tap" : ""}"${x.changed ? ` data-ri="${rf.indexOf(x)}"` : ""}><span class="rf-t">${hmOf(x.at)}</span>
+            <span class="rf-m${isMan ? " man" : ""}">${isMan ? "手动" : "自动"}</span>${res}${go}</div>`;
         }).join("")}
       </div>`).join("")}
     <div class="hint">只保留最近 ${REFRESH_SHOW} 次：手动刷新成功立刻记一条，自动刷新是 GitHub 每天 9/12/15/18 点跑。</div>`;
   $("#headSub").textContent =
     `${whenText(rf[rf.length - 1].at).slice(0, 5)} → ${whenText(rf[0].at).slice(0, 5)} · 共 ${rf.length} 次`;
+}
+
+function renderRefreshOne(){
+  const rf = state.refreshes || [];
+  const x = rf[state.rfIdx || 0];
+  $("#headTitle").textContent = "这次更新";
+  if (!x) { $("#main").innerHTML = `<div class="empty">没找到这条记录。</div>`; $("#headSub").textContent = "—"; return; }
+  const isMan = x.trigger === "manual";
+  const list = Array.isArray(x.changes) ? x.changes : [];
+  const TAG = {new: ["新增", "gray"], changed: ["调课", ""], cancelled: ["停课", "warn"], removed: ["撤排", "warn"]};
+  $("#headSub").textContent = `${whenText(x.at)} · ${isMan ? "手动" : "自动"}`;
+
+  const head = `<div class="hint" style="padding:4px 2px 0">${isMan ? "你手动点的刷新" : "GitHub 定时自动跑的刷新"}${
+    x.changed ? ` · 变动 ${x.new_changes || list.length} 处` : " · 课表没有变化"}</div>`;
+
+  const hasField = Array.isArray(x.changes);
+  let body;
+  if (!x.changed) {
+    body = `<div class="empty">这次刷新没有改动任何课，课表跟上一次完全一样。</div>`;
+  } else if (!list.length && hasField) {
+    body = `<div class="empty">这次课表本身没改，变化来自存休余额跨天（产生或到期）。<br>
+      <button class="act-btn ghost" id="btnToChg" style="margin-top:14px">看最近变动</button></div>`;
+  } else if (!list.length) {
+    body = `<div class="empty">这条记录是加明细之前留下的，只存了「变动 ${x.new_changes || 0} 处」的计数，具体改了哪几节没留下来。<br>
+      <button class="act-btn ghost" id="btnToChg" style="margin-top:14px">看最近变动</button></div>`;
+  } else {
+    body = `<div class="sec-title">改了这几节</div>
+      <div class="rf-card">${list.map(c => {
+        const [label, cls] = TAG[c.type] || ["变动", "gray"];
+        return `<div class="chg">
+          <div class="chg-top"><span class="tag ${cls}">${label}</span>
+            <span class="chg-t">${esc(c.title)}</span></div>
+          ${c.detail ? `<div class="chg-s">${esc(String(c.detail).replace(/^(新增|调课|停课|撤排)\s*·\s*/, ""))}</div>` : ""}
+        </div>`;
+      }).join("")}</div>${(x.new_changes || 0) > list.length
+        ? `<div class="hint">只列了前 ${list.length} 处，其余 ${(x.new_changes || 0) - list.length} 处去「最近变动」里看。</div>` : ""}`;
+  }
+  $("#main").innerHTML = head + body;
 }
 
 function renderChanges(){
@@ -1071,13 +1113,20 @@ document.addEventListener("click", ev => {
     const el = $("#installTip"); if (el) el.remove();
     return;
   }
-  if (ev.target.closest("#btnBack")) { switchTab("me"); return; }
+  if (ev.target.closest("#btnBack")) { switchTab(state.tab === "rfone" ? "rf" : "me"); return; }
   if (ev.target.closest("#rowCo")) { switchTab("co"); return; }
   if (ev.target.closest("#rowCx")) { switchTab("cx"); return; }
   if (ev.target.closest("#rowRf")) { switchTab("rf"); return; }
   if (ev.target.closest("#rowChg")) { switchTab("chg"); return; }
   if (ev.target.closest("#rowFeed")) { switchTab("feed"); return; }
   if (ev.target.closest("#rowIcs")) { switchTab("ics"); return; }
+  const rfRow = ev.target.closest(".rf-row[data-ri]");
+  if (rfRow) {
+    state.rfIdx = Number(rfRow.dataset.ri) || 0;
+    switchTab("rfone");
+    return;
+  }
+  if (ev.target.id === "btnToChg") { switchTab("chg"); return; }
   if (ev.target.id === "btnCopyFeed") {
     const u = feedUrl();
     if (u) copyText(u, "订阅链接已复制，去日历里粘贴");
@@ -1251,7 +1300,7 @@ function renderCompoff(){
   $("#headSub").textContent = `可用 ${coNum(co.available)} 天 · 未产生 ${coNum(co.planned_days)} · 过期 ${coNum(co.expired_total)}`;
 }
 
-const SUBPAGES = ["co", "cx", "rf", "chg", "feed", "ics"];   /* 都挂在「我的」下面 */
+const SUBPAGES = ["co", "cx", "rf", "rfone", "chg", "feed", "ics"];   /* 都挂在「我的」下面 */
 function isSubTab(t){ return SUBPAGES.includes(t); }
 
 function switchTab(tab){
@@ -1268,6 +1317,8 @@ function switchTab(tab){
     loadCancelled().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
   } else if (tab === "rf") {
     renderRefresh();
+  } else if (tab === "rfone") {
+    renderRefreshOne();
   } else if (tab === "chg") {
     renderChanges();
   } else if (tab === "feed") {
@@ -1606,6 +1657,7 @@ async function boot(){
   else if (state.tab === "cal") loadMonth().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
   else if (state.tab === "cx") loadCancelled().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
   else if (state.tab === "rf") renderRefresh();
+  else if (state.tab === "rfone") renderRefreshOne();
   else if (state.tab === "chg") renderChanges();
   else if (state.tab === "feed") renderFeedPage();
   else if (state.tab === "ics") renderIcsPage();

@@ -30,7 +30,9 @@
     --radius:16px; --shadow:0 1px 2px rgba(18,26,40,.04), 0 8px 24px rgba(18,26,40,.05);
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;padding:0;max-width:100%;overflow-x:hidden}
+  html,body{margin:0;padding:0;max-width:100%}
+  /* 用 clip 而不是 hidden：hidden 会让 body 变成滚动容器，顶部 header 就粘不住了 */
+  body{overflow-x:clip}
   body{
     background:var(--bg); color:var(--ink);
     font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;

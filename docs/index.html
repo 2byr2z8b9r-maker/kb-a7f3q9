@@ -58,6 +58,10 @@
   @keyframes spin{to{transform:rotate(360deg)}}
 
   main{padding:6px 16px 8px}
+  @keyframes swL{from{opacity:.35;transform:translateX(26px)}to{opacity:1;transform:none}}
+  @keyframes swR{from{opacity:.35;transform:translateX(-26px)}to{opacity:1;transform:none}}
+  main.sw-l{animation:swL .2s cubic-bezier(.2,.8,.2,1)}
+  main.sw-r{animation:swR .2s cubic-bezier(.2,.8,.2,1)}
 
   /* ---------- 下一节课 ---------- */
   .hero{background:linear-gradient(135deg,#4a5cf5,#6574ff 55%,#8b6cf7);border-radius:20px;color:#fff;
@@ -1089,6 +1093,42 @@ function showSheet(on){
 /* ============================================================
    交互
    ============================================================ */
+/* ============================================================
+   左右滑动切页签：今日 ⇄ 日历 ⇄ 我的
+   只在这三个主页之间生效；存休、已取消、最近刷新这些子页不参与，
+   在里面滑不会把页面顺走。左滑去下一页，右滑回上一页。
+   ============================================================ */
+const TAB_ORDER = ["today", "cal", "me"];
+const SWIPE_MIN_X = 56;      // 横向至少滑 56px
+const SWIPE_MAX_Y = 70;      // 纵向别超过 70px，免得把上下滚当成横滑
+const SWIPE_MAX_MS = 700;    // 超过 0.7 秒当作慢慢拖，不切
+const EDGE_GUARD = 26;       // 左右边缘留给 iOS 的返回手势
+let swipe = null;
+
+document.addEventListener("touchstart", e => {
+  swipe = null;
+  if (e.touches.length !== 1) return;
+  const t = e.touches[0];
+  if (t.clientX < EDGE_GUARD || t.clientX > window.innerWidth - EDGE_GUARD) return;
+  swipe = {x: t.clientX, y: t.clientY, at: Date.now()};
+}, {passive: true});
+
+document.addEventListener("touchend", e => {
+  const s0 = swipe; swipe = null;
+  if (!s0 || isSubTab(state.tab)) return;
+  const t = e.changedTouches && e.changedTouches[0];
+  if (!t) return;
+  const dx = t.clientX - s0.x, dy = t.clientY - s0.y;
+  if (Date.now() - s0.at > SWIPE_MAX_MS) return;
+  if (Math.abs(dx) < SWIPE_MIN_X || Math.abs(dy) > SWIPE_MAX_Y) return;
+  if (Math.abs(dx) < Math.abs(dy) * 1.4) return;       // 斜着划的别算
+  const i = TAB_ORDER.indexOf(state.tab);
+  if (i < 0) return;
+  const n = i + (dx < 0 ? 1 : -1);
+  if (n < 0 || n >= TAB_ORDER.length) return;
+  switchTab(TAB_ORDER[n], {from: dx < 0 ? "l" : "r"});
+}, {passive: true});
+
 document.addEventListener("click", ev => {
   const tabBtn = ev.target.closest("nav button");
   if (tabBtn) { switchTab(tabBtn.dataset.tab); return; }
@@ -1308,7 +1348,7 @@ function renderCompoff(){
 const SUBPAGES = ["co", "cx", "rf", "rfone", "chg", "feed", "ics"];   /* 都挂在「我的」下面 */
 function isSubTab(t){ return SUBPAGES.includes(t); }
 
-function switchTab(tab){
+function switchTab(tab, opt){
   state.tab = tab;
   const navTab = isSubTab(tab) ? "me" : tab;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === navTab));
@@ -1332,6 +1372,13 @@ function switchTab(tab){
     renderIcsPage();
   } else renderMe();
   window.scrollTo({top:0});
+  const m = $("#main");
+  if (m && opt && opt.from) {
+    m.classList.remove("sw-l", "sw-r");
+    void m.offsetWidth;                        // 强制重排，动画能重放
+    m.classList.add(opt.from === "l" ? "sw-l" : "sw-r");
+    setTimeout(() => m.classList.remove("sw-l", "sw-r"), 260);
+  }
 }
 
 /* ============================================================

@@ -58,11 +58,11 @@
   @keyframes spin{to{transform:rotate(360deg)}}
 
   main{padding:6px 16px 8px;position:relative;z-index:2;background:var(--bg)}
-  /* 拖动时右侧露出来的那块：显示将要去的那一页名字，不是空白 */
-  #swPeek{position:fixed;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;
-    pointer-events:none;opacity:0}
-  #swPeek span{font-size:26px;font-weight:650;letter-spacing:8px;color:#c3cad5;
-    transform:translateX(var(--px,0))}
+  /* 拖动时贴在旁边的那一页：连页头一起整页画出来，跟着手指一起走 */
+  #swPane{position:absolute;left:0;width:100%;box-sizing:border-box;z-index:25;
+    background:var(--bg);pointer-events:none;overflow:hidden;will-change:transform}
+  #swPane .paneBody{padding:6px 16px 8px}
+  #swPane header{position:absolute;top:0;left:0;width:100%;pointer-events:none}
   @keyframes swL{from{opacity:.35;transform:translateX(26px)}to{opacity:1;transform:none}}
   @keyframes swR{from{opacity:.35;transform:translateX(-26px)}to{opacity:1;transform:none}}
   main.sw-l{animation:swL .2s cubic-bezier(.2,.8,.2,1)}
@@ -417,6 +417,9 @@ function dayLabel(key) {
   return null;
 }
 
+let HOST = null;                       // 非空时渲染到这块，而不是 #main
+function host(){ return HOST || document.getElementById("main"); }
+
 let state = {
   tab: "today",
   boot: null,
@@ -635,7 +638,7 @@ function renderToday(){
     ? `<div class="list">${list.map(c => courseItem(c, now)).join("")}</div>`
     : `<div class="empty">今天没有课。</div>`;
 
-  $("#main").innerHTML = `${installTip()}${hero}${syncStrip()}
+  host().innerHTML = `${installTip()}${hero}${syncStrip()}
     <div class="sec-title">今天 · ${list.length} 节</div>${items}`;
   $("#headTitle").textContent = "今日";
   $("#headSub").textContent = `${WD[now.getDay()]} ${now.getMonth()+1}月${now.getDate()}日`;
@@ -771,7 +774,7 @@ function renderCalendar(){
       <span class="num">${d.getDate()}</span>${labHtml}${chips}</button>`;
   }
 
-  $("#main").innerHTML = `
+  host().innerHTML = `
     <div class="month-nav">
       <button data-mv="-1">‹</button>
       <span class="label">${y}年${m}月</span>
@@ -837,7 +840,7 @@ function renderCancelled(){
     });
   }
 
-  $("#main").innerHTML = `
+  host().innerHTML = `
     <div class="hint" style="padding:2px 2px 10px">这里只放系统里已取消 / 无法授课的课，正常课表里不会出现它们。</div>
     ${html}${syncStrip()}`;
   $("#headTitle").textContent = "已取消";
@@ -860,7 +863,7 @@ function exportUrl(){
 }
 
 function renderMe(){
-  $("#main").innerHTML = `
+  host().innerHTML = `
     <div class="sec-title">台账</div>
     <div class="card">
       <button class="row" id="rowCo"><span class="grow"><span class="t">存休</span></span><span class="chev">›</span></button>
@@ -918,13 +921,13 @@ function renderRefresh(){
   $("#headTitle").textContent = "最近刷新";
 
   if (!rf.length) {
-    $("#main").innerHTML = `<div class="empty">还没有刷新记录。<br>点「立即更新」刷一次，这里就有一条。</div>`;
+    host().innerHTML = `<div class="empty">还没有刷新记录。<br>点「立即更新」刷一次，这里就有一条。</div>`;
     $("#headSub").textContent = "—";
     return;
   }
 
   const groups = groupBy(rf, x => localDateKey(x.at) || "");
-  $("#main").innerHTML = `
+  host().innerHTML = `
     <div class="rf-stat">
       <div class="b hi"><b>${rf.length}</b><span>共刷新</span></div>
       <div class="b"><b>${man}</b><span>手动</span></div>
@@ -954,7 +957,7 @@ function renderRefreshOne(){
   const rf = state.refreshes || [];
   const x = rf[state.rfIdx || 0];
   $("#headTitle").textContent = "这次更新";
-  if (!x) { $("#main").innerHTML = `<div class="empty">没找到这条记录。</div>`; $("#headSub").textContent = "—"; return; }
+  if (!x) { host().innerHTML = `<div class="empty">没找到这条记录。</div>`; $("#headSub").textContent = "—"; return; }
   const isMan = x.trigger === "manual";
   const list = Array.isArray(x.changes) ? x.changes : [];
   const TAG = {new: ["新增", "gray"], changed: ["调课", ""], cancelled: ["停课", "warn"], removed: ["撤排", "warn"]};
@@ -987,7 +990,7 @@ function renderRefreshOne(){
       }).join("")}</div>${(x.new_changes || 0) > list.length
         ? `<div class="hint">只列了前 ${list.length} 处，其余 ${(x.new_changes || 0) - list.length} 处去「最近变动」里看。</div>` : ""}`;
   }
-  $("#main").innerHTML = head + body;
+  host().innerHTML = head + body;
 }
 
 function renderChanges(){
@@ -997,11 +1000,11 @@ function renderChanges(){
   $("#headSub").textContent = all.length ? `最近 ${all.length} 条 · 按天分` : "—";
 
   if (!all.length) {
-    $("#main").innerHTML = `<div class="empty">最近没有变动，课表跟上一次一样。</div>`;
+    host().innerHTML = `<div class="empty">最近没有变动，课表跟上一次一样。</div>`;
     return;
   }
   const groups = groupBy(all, c => localDateKey(c.at) || "");
-  $("#main").innerHTML = groups.map(g => `
+  host().innerHTML = groups.map(g => `
     <div class="rf-day"><span>${dayLabel(g.k)}</span><span class="c">${g.rows.length} 条</span></div>
     <div class="rf-card">
       ${g.rows.map(c => {
@@ -1021,7 +1024,7 @@ function renderFeedPage(){
   const b = state.boot || {};
   $("#headTitle").textContent = "订阅日历链接";
   $("#headSub").textContent = "复制后粘进 iPhone 日历";
-  $("#main").innerHTML = u ? `
+  host().innerHTML = u ? `
     <div class="card" style="margin-top:6px;padding:13px 15px">
       <div style="padding:0;border:0">
         <div class="pg-t" style="margin-bottom:8px">订阅地址</div>
@@ -1046,7 +1049,7 @@ function renderIcsPage(){
   const mins = b.reminder_minutes || 30;
   $("#headTitle").textContent = "导入提醒版日历";
   $("#headSub").textContent = `事件自带提前 ${mins} 分钟提醒`;
-  $("#main").innerHTML = u ? `
+  host().innerHTML = u ? `
     <button class="act-btn" id="btnDownIcs">下载 .ics 文件</button>
     <div class="card" style="margin-top:12px;padding:14px 16px">
       <div class="pg-t">下载后怎么用</div>
@@ -1100,41 +1103,71 @@ function showSheet(on){
    ============================================================ */
 /* ============================================================
    左右滑动切页签：今日 ⇄ 日历 ⇄ 我的（跟手拖拽）
-   手指按住往左/右拖，页面随手指实时平移；不松手就一直停在半路，
-   松手后才判断：拖过 26% 屏宽或快速一甩 → 切过去，否则弹回原位。
+   手指按住往左/右拖，当前页和旁边那一页（真的把下一页画出来了）
+   一起跟手平移；不松手就停在半路，松手才判断：拖过 28% 屏宽或
+   快速一甩 → 整页滑过去，否则弹回原位。就是 iOS 那种翻页手感。
    存休、已取消、最近刷新这些子页不参与，在里面滑不会把页面顺走。
    ============================================================ */
 const TAB_ORDER = ["today", "cal", "me"];
 const TAB_NAME = {today: "今日", cal: "日历", me: "我的"};
 const EDGE_GUARD = 26;        // 左右边缘留给系统返回手势
-const SWIPE_GO = 0.32;        // 拖过屏宽的 32% 才切
-const SWIPE_V = 0.6;          // 或者快速一甩（px/ms）
+const SWIPE_GO = 0.28;        // 拖过屏宽的 28% 才切
+const SWIPE_V = 0.5;          // 或者快速一甩（px/ms）
+const SW_DUR = 0.28;          // 整页滑过去用多久
 let sw = null;                // 当前手势
 let swBusy = false;           // 切换动画进行中，忽略新手势
 
 function mainEl(){ return document.getElementById("main"); }
-function peekEl(){
-  let el = document.getElementById("swPeek");
-  if (!el) { el = document.createElement("div"); el.id = "swPeek"; el.innerHTML = "<span></span>"; document.body.appendChild(el); }
-  return el;
-}
-function peekShow(name, p, tx, dir){
-  const el = peekEl();
-  el.firstChild.textContent = name || "";
-  el.style.opacity = String(Math.min(p * 1.7, 0.92));
-  // 文字跟着「露出来的那块」居中，别躲在页面底下
-  const w = window.innerWidth;
-  const cx = dir === 1 ? w + tx / 2 : tx / 2;
-  el.firstChild.style.setProperty("--px", `${cx - w / 2}px`);
-}
-function peekHide(){ const el = document.getElementById("swPeek"); if (el) el.style.opacity = "0"; }
+function headerEl(){ return document.getElementById("header"); }
+function vw(){ return document.documentElement.clientWidth || window.innerWidth; }
+function vh(){ return document.documentElement.clientHeight || window.innerHeight; }
 
 /* 拖到位移的换算：前半段跟手，后半段加阻尼，最多露 58% 屏 */
 function dragOffset(dx){
-  const w = window.innerWidth, a = Math.abs(dx), sgn = dx < 0 ? -1 : 1;
+  const w = vw(), a = Math.abs(dx), sgn = dx < 0 ? -1 : 1;
   const knee = w * 0.34;
   const v = a <= knee ? a : knee + (a - knee) * 0.32;
   return sgn * Math.min(v, w * 0.58);
+}
+
+function paneX(dir){ return dir === 1 ? vw() : -vw(); }
+
+/* 把「目标页」连着页头整页画出来，贴在屏幕外侧，等手指把它拖进来 */
+function paneBuild(target, dir){
+  const hd = document.getElementById("header");
+  const hh = hd.getBoundingClientRect().height;
+  const p = document.createElement("div");
+  p.id = "swPane";
+  p.style.top = window.scrollY + "px";
+  p.style.height = vh() + "px";
+  p.style.transform = `translateX(${paneX(dir)}px)`;
+  document.body.appendChild(p);
+
+  const head = hd.cloneNode(true);              // 页头也一起滑，才是整页翻过去
+  head.removeAttribute("id");
+  head.querySelectorAll("[id]").forEach(n => n.removeAttribute("id"));
+  p.appendChild(head);
+  const body = document.createElement("div");
+  body.className = "paneBody";
+  body.style.paddingTop = "6px";
+  p.appendChild(body);
+
+  const ht = $("#headTitle").textContent, hs = $("#headSub").textContent;
+  HOST = body;                                  // 内容画到这块，不动当前页
+  try {                                         // 只做同步渲染，别让异步把当前页冲掉
+    if (target === "cal") { if (state.cal) renderCalendar(); }
+    else if (target === "me") renderMe();
+    else renderToday();
+  } finally { HOST = null; }
+  const t2 = $("#headTitle").textContent, s2 = $("#headSub").textContent;
+  head.querySelector(".head-title").textContent = t2;
+  head.querySelector(".head-sub").textContent = s2;
+  $("#headTitle").textContent = ht; $("#headSub").textContent = hs;
+  return p;
+}
+function paneDrop(){
+  const p = document.getElementById("swPane");
+  if (p) p.remove();
 }
 
 document.addEventListener("touchstart", e => {
@@ -1144,9 +1177,9 @@ document.addEventListener("touchstart", e => {
   const i = TAB_ORDER.indexOf(state.tab);
   if (i < 0) return;
   const t = e.touches[0];
-  if (t.clientX < EDGE_GUARD || t.clientX > window.innerWidth - EDGE_GUARD) return;
+  if (t.clientX < EDGE_GUARD || t.clientX > vw() - EDGE_GUARD) return;
   sw = {x: t.clientX, y: t.clientY, at: Date.now(), live: false, tx: 0,
-        dir: 0, target: "", vx: 0, lx: t.clientX, lt: Date.now()};
+        dir: 0, target: "", pane: null, vx: 0, lx: t.clientX, lt: Date.now()};
 }, {passive: true});
 
 document.addEventListener("touchmove", e => {
@@ -1167,8 +1200,9 @@ document.addEventListener("touchmove", e => {
     sw.live = true;
     const m = mainEl();
     m.style.transition = "none";
-    m.style.minHeight = window.innerHeight + "px";     // 拖动时挡住底下，别穿帮
-    if (sw.target) peekShow(TAB_NAME[sw.target], 0, 0, sw.dir);
+    m.style.minHeight = vh() + "px";
+    headerEl().style.transition = "none";
+    if (sw.target) sw.pane = paneBuild(sw.target, sw.dir);   // 旁边那页画出来
   }
 
   e.preventDefault();                          // 横向接管，别让页面上下乱滚
@@ -1176,8 +1210,8 @@ document.addEventListener("touchmove", e => {
   const off = sw.target ? dragOffset(dx) : dx * 0.22;   // 到头了就给橡皮筋
   sw.tx = off;
   m.style.transform = `translateX(${off}px)`;
-  const p = Math.abs(off) / (window.innerWidth * 0.55);
-  if (sw.target) peekShow(TAB_NAME[sw.target], p, off, sw.dir);
+  headerEl().style.transform = `translateX(${off}px)`;
+  if (sw.pane) sw.pane.style.transform = `translateX(${paneX(sw.dir) + off}px)`;
 
   const dt = Date.now() - sw.lt;
   if (dt > 0) sw.vx = (t.clientX - sw.lx) / dt;
@@ -1188,38 +1222,50 @@ document.addEventListener("touchend", e => {
   const s0 = sw; sw = null;
   if (!s0 || !s0.live) return;
   const m = mainEl();
-  const w = window.innerWidth;
+  const w = vw();
   const far = Math.abs(s0.tx) > w * SWIPE_GO;
   const flick = (s0.dir === 1 && s0.vx < -SWIPE_V) || (s0.dir === -1 && s0.vx > SWIPE_V);
   const go = s0.target && (far || flick);
+  const ease = "cubic-bezier(.22,.82,.3,1)";
 
-  if (!go) {                                    // 没到位：弹回原位
-    m.style.transition = "transform .3s cubic-bezier(.22,.9,.3,1)";
+  if (!go) {                                    // 没到位：两页一起弹回原位
+    m.style.transition = `transform .3s ${ease}`;
     m.style.transform = "translateX(0)";
-    peekHide();
-    setTimeout(() => { m.style.transition = ""; m.style.minHeight = ""; }, 320);
+    const hd = headerEl();
+    hd.style.transition = `transform .3s ${ease}`;
+    hd.style.transform = "translateX(0)";
+    if (s0.pane) {
+      s0.pane.style.transition = `transform .3s ${ease}`;
+      s0.pane.style.transform = `translateX(${paneX(s0.dir)}px)`;
+    }
+    setTimeout(() => {
+      m.style.transition = ""; m.style.minHeight = "";
+      hd.style.transition = ""; hd.style.transform = "";
+      paneDrop();
+    }, 320);
     return;
   }
 
-  // 到位：旧页顺着手指方向滑出去，新页从另一侧接进来
+  // 到位：当前页滑出去，旁边那页整屏滑进来（两个一起走，中间无缝）
   swBusy = true;
-  const out = s0.dir === 1 ? -w : w;
-  const target = s0.target;
-  m.style.transition = "transform .24s cubic-bezier(.32,.72,.3,1)";
-  m.style.transform = `translateX(${out}px)`;
+  const hd2 = headerEl();
+  m.style.transition = `transform ${SW_DUR}s ${ease}`;
+  m.style.transform = `translateX(${s0.dir === 1 ? -w : w}px)`;
+  hd2.style.transition = `transform ${SW_DUR}s ${ease}`;
+  hd2.style.transform = `translateX(${s0.dir === 1 ? -w : w}px)`;
+  if (s0.pane) {
+    s0.pane.style.transition = `transform ${SW_DUR}s ${ease}`;
+    s0.pane.style.transform = "translateX(0)";
+  }
   setTimeout(() => {
-    switchTab(target);
     m.style.transition = "none";
-    m.style.transform = `translateX(${-out * 0.42}px)`;
-    void m.offsetWidth;
-    m.style.transition = "transform .26s cubic-bezier(.22,.85,.3,1)";
+    hd2.style.transition = "none";
+    switchTab(s0.target);                      // 落定：真正切到目标页
     m.style.transform = "translateX(0)";
-    peekHide();
-    setTimeout(() => {
-      m.style.transition = ""; m.style.minHeight = "";
-      swBusy = false;
-    }, 300);
-  }, 225);
+    hd2.style.transform = "translateX(0)";
+    paneDrop();
+    requestAnimationFrame(() => { m.style.transition = ""; m.style.minHeight = ""; swBusy = false; });
+  }, SW_DUR * 1000 + 20);
 }, {passive: true});
 
 document.addEventListener("click", ev => {
@@ -1312,7 +1358,7 @@ const CO_STATUS = {
 function renderCompoff(){
   const co = coData();
   if (!co) {
-    $("#main").innerHTML = `<div class="empty">还没有存休数据。<br>点右上角刷新，让后台抓一次课表和考勤就有了。</div>`;
+    host().innerHTML = `<div class="empty">还没有存休数据。<br>点右上角刷新，让后台抓一次课表和考勤就有了。</div>`;
     $("#headTitle").textContent = "存休";
     $("#headSub").textContent = "—";
     return;
@@ -1423,7 +1469,7 @@ function renderCompoff(){
     <div class="list">${legacyHtml}${expCourseHtml}</div>
   </details>` : "";
 
-  $("#main").innerHTML = `${hero}${warn}
+  host().innerHTML = `${hero}${warn}
     <div class="sec-title">当下的存休 · ${openB.length} 笔 共 ${coNum(co.available)} 天</div>
     <div class="list">${openB.map(batchItem).join("") || '<div class="empty">现在没有可用存休</div>'}</div>
     ${planHtml}${foldUsed}${foldExp}${pendingHtml}
@@ -1441,18 +1487,14 @@ function renderCompoff(){
 const SUBPAGES = ["co", "cx", "rf", "rfone", "chg", "feed", "ics"];   /* 都挂在「我的」下面 */
 function isSubTab(t){ return SUBPAGES.includes(t); }
 
-function switchTab(tab, opt){
-  state.tab = tab;
-  const navTab = isSubTab(tab) ? "me" : tab;
-  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === navTab));
-  const back = $("#btnBack"); if (back) back.hidden = !isSubTab(tab);
+function renderTab(tab){
   if (tab === "today") renderToday();
   else if (tab === "cal") {
-    loadMonth().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+    loadMonth().catch(e => { host().innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
   } else if (tab === "co") {
     renderCompoff();
   } else if (tab === "cx") {
-    loadCancelled().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+    loadCancelled().catch(e => { host().innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
   } else if (tab === "rf") {
     renderRefresh();
   } else if (tab === "rfone") {
@@ -1464,6 +1506,14 @@ function switchTab(tab, opt){
   } else if (tab === "ics") {
     renderIcsPage();
   } else renderMe();
+}
+
+function switchTab(tab, opt){
+  state.tab = tab;
+  const navTab = isSubTab(tab) ? "me" : tab;
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === navTab));
+  const back = $("#btnBack"); if (back) back.hidden = !isSubTab(tab);
+  renderTab(tab);
   window.scrollTo({top:0});
   const m = $("#main");
   if (m && opt && opt.from) {
@@ -1791,7 +1841,7 @@ async function boot(){
     if (!cached) {
       $("#headTitle").textContent = "课表";
       $("#headSub").textContent = "";
-      $("#main").innerHTML = `<div class="empty">还没取到课表数据。<br>换个网络再打开试试（${esc(e.message)}）</div>`;
+      host().innerHTML = `<div class="empty">还没取到课表数据。<br>换个网络再打开试试（${esc(e.message)}）</div>`;
       return;
     }
     state.data = cached; state.boot = cached;
@@ -1799,8 +1849,8 @@ async function boot(){
   }
 
   if (state.tab === "today") renderToday();
-  else if (state.tab === "cal") loadMonth().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
-  else if (state.tab === "cx") loadCancelled().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+  else if (state.tab === "cal") loadMonth().catch(e => { host().innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+  else if (state.tab === "cx") loadCancelled().catch(e => { host().innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
   else if (state.tab === "rf") renderRefresh();
   else if (state.tab === "rfone") renderRefreshOne();
   else if (state.tab === "chg") renderChanges();
@@ -1808,6 +1858,10 @@ async function boot(){
   else if (state.tab === "ics") renderIcsPage();
   else renderMe();
   updateBadge();
+  /* 顺手把日历月份数据算好放着，左右滑动时旁边那页才有内容可看 */
+  if (!state.cal && state.data) {
+    api("/api/calendar?month=" + state.month).then(d => { if (!state.cal) state.cal = d; }).catch(()=>{});
+  }
   if (offline) toast("离线：显示的是上次取到的课表");
 }
 

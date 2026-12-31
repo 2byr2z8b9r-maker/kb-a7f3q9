@@ -65,7 +65,7 @@ def load_old() -> dict[str, Any]:
         return {}
 
 
-REFRESH_KEEP = 20          # 折页里最多保留多少条刷新记录
+REFRESH_KEEP = 50          # 最近刷新页最多保留多少条记录
 
 
 def load_refreshes() -> list[dict[str, Any]]:

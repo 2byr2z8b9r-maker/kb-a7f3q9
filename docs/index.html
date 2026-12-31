@@ -242,6 +242,43 @@
   .co-fold>summary::before{content:"›";color:var(--ink-3);font-size:15px;transition:transform .18s;display:inline-block}
   .co-fold[open]>summary::before{transform:rotate(90deg)}
   .co-fold[open]>summary{border-bottom:1px solid var(--line)}
+  /* ---------- 子页：最近刷新 / 最近变动 / 日历互通 ---------- */
+  .rf-stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 2px}
+  .rf-stat .b{background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:12px 8px;text-align:center}
+  .rf-stat .b b{display:block;font-size:20px;font-weight:650;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+  .rf-stat .b span{display:block;font-size:11.5px;color:var(--ink-3);margin-top:2px}
+  .rf-stat .b.hi b{color:var(--accent)}
+  .rf-day{display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:600;color:var(--ink-3);margin:18px 2px 8px}
+  .rf-day .c{margin-left:auto;font-weight:400;font-size:11.5px;color:var(--ink-3)}
+  .rf-card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+  .rf-row{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line);position:relative}
+  .rf-row:last-child{border-bottom:0}
+  .rf-row::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:transparent}
+  .rf-row.man::before{background:var(--accent)}
+  .rf-t{font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.2px;flex:0 0 44px}
+  .rf-m{font-size:11px;padding:1px 7px;border-radius:6px;background:#f1f3f6;color:var(--ink-3);white-space:nowrap}
+  .rf-m.man{background:var(--accent-soft);color:var(--accent);font-weight:600}
+  .rf-r{margin-left:auto;font-size:12.5px;color:var(--ink-3);display:flex;align-items:center;gap:6px}
+  .rf-r b{font-weight:600;color:var(--ink-2)}
+  .rf-r .up{color:var(--ok);font-weight:600}
+  .rf-r .pd,.rf-r .pg{width:6px;height:6px;border-radius:50%;flex:0 0 6px}
+  .rf-r .pd{background:var(--ok)} .rf-r .pg{background:#d6dbe3}
+  .chg{padding:11px 14px;border-bottom:1px solid var(--line)}
+  .chg:last-child{border-bottom:0}
+  .chg-top{display:flex;align-items:flex-start;gap:8px}
+  .chg-t{font-size:13.5px;font-weight:520;flex:1;min-width:0;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .chg-at{font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums;flex:0 0 auto;margin-top:3px}
+  .chg-top .tag{margin-top:2px;flex:0 0 auto}
+  .chg-s{font-size:12px;color:var(--ink-3);margin-top:3px;line-height:1.5}
+  .act-btn{display:block;width:100%;height:44px;margin-top:10px;border-radius:12px;background:var(--accent);
+    color:#fff;font-size:14.5px;font-weight:600;box-shadow:0 8px 20px rgba(74,92,245,.22)}
+  .act-btn.ghost{background:var(--card);color:var(--accent);box-shadow:var(--shadow)}
+  .pg-t{font-size:14.5px;font-weight:600;margin-bottom:6px}
+  .pg-ol{margin:0;padding-left:18px;font-size:13px;color:var(--ink-2);line-height:1.75}
+  .pg-s{font-size:12px;color:var(--ink-3);margin-top:10px;line-height:1.6}
+  .link-box{margin-top:4px;padding:10px 12px;border-radius:12px;background:#f5f7fb;border:1px solid var(--line);
+    font-size:11.5px;color:var(--ink-2);word-break:break-all;line-height:1.6}
+
   .co-fold .list{padding:10px}
   .co-fold .co-item{box-shadow:none;background:#f8fafc}
   .co-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
@@ -317,6 +354,8 @@
 const $ = (s, r = document) => r.querySelector(s);
 const WD = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const WD_SHORT = ["日", "一", "二", "三", "四", "五", "六"];   /* 周日起始 */
+const REFRESH_SHOW = 50;     /* 最近刷新页最多显示多少条 */
+const CHANGE_SHOW = 30;      /* 最近变动页最多显示多少条 */
 
 /* ============================================================
    工作日 / 休息日：周末 + 中国法定节假日（国务院办公厅通知）
@@ -808,78 +847,160 @@ function exportUrl(){
 }
 
 function renderMe(){
-  const b = state.boot || {};
-  const changed = b.recent_changes || [];
-  const rf = state.refreshes || [];
-  const latestAt = (rf[0] && rf[0].at) || b.generated_at;   // 有过刷新记录就按它显示，否则回落抓取时间
-
-
   $("#main").innerHTML = `
     <div class="sec-title">台账</div>
     <div class="card">
-      <button class="row" id="rowCo">
-        <span class="grow"><span class="t">存休</span></span>
-        <span class="chev">›</span>
-      </button>
-      <button class="row" id="rowCx">
-        <span class="grow"><span class="t">已取消的课</span></span>
-        <span class="chev">›</span>
-      </button>
+      <button class="row" id="rowCo"><span class="grow"><span class="t">存休</span></span><span class="chev">›</span></button>
+      <button class="row" id="rowCx"><span class="grow"><span class="t">已取消的课</span></span><span class="chev">›</span></button>
     </div>
 
     <div class="sec-title">日历互通</div>
     <div class="card">
-      <button class="row" id="rowFeed">
-        <span class="grow"><span class="t">订阅日历链接</span>
-          <span class="s">复制后到 iPhone「设置 → 日历 → 账户 → 添加账户 → 其他 → 添加已订阅的日历」粘贴，课表一变日历自己跟</span></span>
-        <span class="chev">›</span>
-      </button>
-      <button class="row" id="rowExport">
-        <span class="grow"><span class="t">导入提醒版日历</span>
-          <span class="s">下载 .ics 导入系统日历，每个事件自带提前 ${b.reminder_minutes || 30} 分钟提醒（iPhone 上最可靠的响铃方式）</span></span>
-        <span class="chev">›</span>
-      </button>
+      <button class="row" id="rowFeed"><span class="grow"><span class="t">订阅日历链接</span></span><span class="chev">›</span></button>
+      <button class="row" id="rowIcs"><span class="grow"><span class="t">导入提醒版日历</span></span><span class="chev">›</span></button>
     </div>
 
     <div class="sec-title">数据</div>
     <div class="card">
       <div class="kv"><span>数据来源</span><span>中公 MIS 排课系统</span></div>
-      <div class="kv"><span>课表更新于</span><span>${whenText(latestAt)}</span></div>
-      <div class="kv"><span>课表规模</span><span>${(b.stats && b.stats.total) || 0} 节课</span></div>
-      <div class="kv"><span>已取消</span><span>${b.cancelled_count || 0} 节（见上方入口）</span></div>
       <button class="row" id="rowSyncNow"><span class="grow"><span class="t">立即更新</span></span><span class="chev">›</span></button>
+      <button class="row" id="rowRf"><span class="grow"><span class="t">最近刷新</span></span><span class="chev">›</span></button>
+      <button class="row" id="rowChg"><span class="grow"><span class="t">最近变动</span></span><span class="chev">›</span></button>
     </div>
-
-    ${rf.length ? `<details class="co-fold">
-      <summary>最近刷新 · ${rf.length} 条（点开看）</summary>
-      <div class="card" style="box-shadow:none;border-radius:0">
-        ${rf.map(x => {
-          const way = x.trigger === "manual" ? "手动" : "自动";
-          const res = x.changed ? "课表有更新" + (x.new_changes ? ` · 变动 ${x.new_changes} 处` : "") : "课表无变化";
-          return `<div class="kv"><span>${whenText(x.at)}</span>
-            <span style="font-size:12px;color:var(--ink-3)">${way} · ${res}</span></div>`;
-        }).join("")}
-      </div>
-    </details>` : ""}
-
-    <details class="co-fold">
-      <summary>最近变动 · ${changed.length} 条（点开看）</summary>
-      <div class="card" style="box-shadow:none;border-radius:0">
-        ${changed.length
-        ? changed.slice(0,8).map(c => {
-          const label = ({new:"新增", changed:"调课", cancelled:"停课", removed:"撤排"})[c.change_type] || "变动";
-          const cls = c.change_type === "new" ? "gray" : (c.change_type === "cancelled" || c.change_type === "removed" ? "warn" : "");
-          return `<div class="kv"><span><span class="tag ${cls}">${label}</span> ${esc(c.title)}
-            <br><span style="color:var(--ink-3);font-size:12px">${esc(c.detail)}</span></span>
-            <span style="font-size:12px;color:var(--ink-3)">${(c.at||"").slice(5,16).replace("T"," ")}</span></div>`;
-        }).join("")
-          : `<div class="kv"><span>还没有变动记录</span><span></span></div>`}
-      </div>
-    </details>
-    <div class="hint">这一版没有服务器：课表在 GitHub 上定时抓取后变成静态文件，所以你电脑关机也能看。</div>
   `;
   $("#headTitle").textContent = "我的";
   $("#headSub").textContent = "日历 · 数据 · 变动";
+}
+
+/* ============================================================
+   子页：最近刷新 / 最近变动 / 订阅日历 / 导入提醒版
+   入口都只留标题，内容都在这几个页面里看。
+   ============================================================ */
+function dayLabel(k){
+  if (!k) return "—";
+  const today = iso(new Date());
+  if (k === today) return "今天";
+  if (k === iso(addDays(new Date(), -1))) return "昨天";
+  const d = new Date(k + "T00:00:00");
+  return `${d.getMonth()+1}月${d.getDate()}日 ${WD[d.getDay()]}`;
+}
+function hmOf(v){
+  const t = new Date(v);
+  return isNaN(t) ? "—" : `${pad(t.getHours())}:${pad(t.getMinutes())}`;
+}
+function groupBy(array, keyFn){
+  const out = [], idx = {};
+  array.forEach(x => {
+    const k = keyFn(x);
+    if (!idx[k]) { idx[k] = {k, rows: []}; out.push(idx[k]); }
+    idx[k].rows.push(x);
+  });
+  return out;
+}
+
+function renderRefresh(){
+  const rf = state.refreshes || [];
+  const man = rf.filter(x => x.trigger === "manual").length;
+  const chgN = rf.filter(x => x.changed).length;
+  $("#headTitle").textContent = "最近刷新";
+
+  if (!rf.length) {
+    $("#main").innerHTML = `<div class="empty">还没有刷新记录。<br>点「立即更新」刷一次，这里就有一条。</div>`;
+    $("#headSub").textContent = "—";
+    return;
+  }
+
+  const groups = groupBy(rf, x => localDateKey(x.at) || "");
+  $("#main").innerHTML = `
+    <div class="rf-stat">
+      <div class="b hi"><b>${rf.length}</b><span>共刷新</span></div>
+      <div class="b"><b>${man}</b><span>手动</span></div>
+      <div class="b"><b>${chgN}</b><span>有更新</span></div>
+    </div>
+    ${groups.map(g => `
+      <div class="rf-day"><span>${dayLabel(g.k)}</span><span class="c">${g.rows.length} 次</span></div>
+      <div class="rf-card">
+        ${g.rows.map(x => {
+          const isMan = x.trigger === "manual";
+          const res = x.changed
+            ? `<span class="rf-r"><span class="pd"></span><span class="up">有更新</span>${x.new_changes ? `<b>· ${x.new_changes} 处</b>` : ""}</span>`
+            : `<span class="rf-r"><span class="pg"></span>无变化</span>`;
+          return `<div class="rf-row${isMan ? " man" : ""}"><span class="rf-t">${hmOf(x.at)}</span>
+            <span class="rf-m${isMan ? " man" : ""}">${isMan ? "手动" : "自动"}</span>${res}</div>`;
+        }).join("")}
+      </div>`).join("")}
+    <div class="hint">只保留最近 ${REFRESH_SHOW} 次：手动刷新成功立刻记一条，自动刷新是 GitHub 每天 9/12/15/18 点跑。</div>`;
+  $("#headSub").textContent =
+    `${whenText(rf[rf.length - 1].at).slice(0, 5)} → ${whenText(rf[0].at).slice(0, 5)} · 共 ${rf.length} 次`;
+}
+
+function renderChanges(){
+  const all = ((state.boot || {}).recent_changes || []).slice(0, CHANGE_SHOW);
+  const TAG = {new: ["新增", "gray"], changed: ["调课", ""], cancelled: ["停课", "warn"], removed: ["撤排", "warn"]};
+  $("#headTitle").textContent = "最近变动";
+  $("#headSub").textContent = all.length ? `最近 ${all.length} 条 · 按天分` : "—";
+
+  if (!all.length) {
+    $("#main").innerHTML = `<div class="empty">最近没有变动，课表跟上一次一样。</div>`;
+    return;
+  }
+  const groups = groupBy(all, c => localDateKey(c.at) || "");
+  $("#main").innerHTML = groups.map(g => `
+    <div class="rf-day"><span>${dayLabel(g.k)}</span><span class="c">${g.rows.length} 条</span></div>
+    <div class="rf-card">
+      ${g.rows.map(c => {
+        const [label, cls] = TAG[c.change_type] || ["变动", "gray"];
+        return `<div class="chg">
+          <div class="chg-top"><span class="tag ${cls}">${label}</span>
+            <span class="chg-t">${esc(c.title)}</span>
+            <span class="chg-at">${hmOf(c.at)}</span></div>
+          ${c.detail ? `<div class="chg-s">${esc(String(c.detail).replace(/^(新增|调课|停课|撤排)\s*·\s*/, ""))}</div>` : ""}
+        </div>`;
+      }).join("")}
+    </div>`).join("");
+}
+
+function renderFeedPage(){
+  const u = feedUrl();
+  const b = state.boot || {};
+  $("#headTitle").textContent = "订阅日历链接";
+  $("#headSub").textContent = "复制后粘进 iPhone 日历";
+  $("#main").innerHTML = u ? `
+    <div class="card" style="margin-top:6px;padding:13px 15px">
+      <div style="padding:0;border:0">
+        <div class="pg-t" style="margin-bottom:8px">订阅地址</div>
+        <div class="link-box">${esc(u)}</div>
+      </div>
+    </div>
+    <button class="act-btn" id="btnCopyFeed">复制订阅链接</button>
+    <div class="card" style="margin-top:12px;padding:14px 16px">
+      <div class="pg-t">怎么加到 iPhone 日历</div>
+      <ol class="pg-ol">
+        <li>点上面按钮，链接就复制好了</li>
+        <li>设置 → 日历 → 账户 → 添加账户 → 其他 → 添加已订阅的日历</li>
+        <li>粘贴链接 → 下一步 → 保存</li>
+      </ol>
+      <div class="pg-s">加完之后课表一变，日历会自己跟上。想要提前响铃提醒，用「导入提醒版日历」。</div>
+    </div>` : `<div class="empty">还没生成订阅文件。<br>去「立即更新」让后台跑一次就有了。</div>`;
+}
+
+function renderIcsPage(){
+  const u = exportUrl();
+  const b = state.boot || {};
+  const mins = b.reminder_minutes || 30;
+  $("#headTitle").textContent = "导入提醒版日历";
+  $("#headSub").textContent = `事件自带提前 ${mins} 分钟提醒`;
+  $("#main").innerHTML = u ? `
+    <button class="act-btn" id="btnDownIcs">下载 .ics 文件</button>
+    <div class="card" style="margin-top:12px;padding:14px 16px">
+      <div class="pg-t">下载后怎么用</div>
+      <ol class="pg-ol">
+        <li>点上面按钮，把 .ics 文件存到手机</li>
+        <li>在「文件」里点开它，选「添加到日历」</li>
+        <li>每节课会自带提前 ${mins} 分钟提醒</li>
+      </ol>
+      <div class="pg-s">这是导入一次的快照，不会像订阅链接那样自动跟着变；课表调整后重新下载一次就行。</div>
+    </div>` : `<div class="empty">还没生成导入文件。<br>去「立即更新」让后台跑一次就有了。</div>`;
 }
 
 /* ============================================================
@@ -953,21 +1074,23 @@ document.addEventListener("click", ev => {
   if (ev.target.closest("#btnBack")) { switchTab("me"); return; }
   if (ev.target.closest("#rowCo")) { switchTab("co"); return; }
   if (ev.target.closest("#rowCx")) { switchTab("cx"); return; }
+  if (ev.target.closest("#rowRf")) { switchTab("rf"); return; }
+  if (ev.target.closest("#rowChg")) { switchTab("chg"); return; }
+  if (ev.target.closest("#rowFeed")) { switchTab("feed"); return; }
+  if (ev.target.closest("#rowIcs")) { switchTab("ics"); return; }
+  if (ev.target.id === "btnCopyFeed") {
+    const u = feedUrl();
+    if (u) copyText(u, "订阅链接已复制，去日历里粘贴");
+    return;
+  }
+  if (ev.target.id === "btnDownIcs") {
+    const u = exportUrl();
+    if (u) location.href = u;
+    return;
+  }
   if (ev.target.closest("#btnSync")) { doSync(); return; }
   if (ev.target.closest("#rowSyncNow")) { doSync(); return; }
 
-  if (ev.target.closest("#rowFeed")) {
-    const u = feedUrl();
-    if (!u) { toast("还没生成订阅文件"); return; }
-    copyText(u, "订阅链接已复制，去 iPhone 日历里粘贴");
-    return;
-  }
-  if (ev.target.closest("#rowExport")) {
-    const u = exportUrl();
-    if (!u) { toast("还没生成导入文件"); return; }
-    location.href = u;
-    return;
-  }
 });
 
 $("#mask").onclick = () => showSheet(false);
@@ -1128,11 +1251,14 @@ function renderCompoff(){
   $("#headSub").textContent = `可用 ${coNum(co.available)} 天 · 未产生 ${coNum(co.planned_days)} · 过期 ${coNum(co.expired_total)}`;
 }
 
+const SUBPAGES = ["co", "cx", "rf", "chg", "feed", "ics"];   /* 都挂在「我的」下面 */
+function isSubTab(t){ return SUBPAGES.includes(t); }
+
 function switchTab(tab){
   state.tab = tab;
-  const navTab = (tab === "co" || tab === "cx") ? "me" : tab;
+  const navTab = isSubTab(tab) ? "me" : tab;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === navTab));
-  const back = $("#btnBack"); if (back) back.hidden = !(tab === "co" || tab === "cx");
+  const back = $("#btnBack"); if (back) back.hidden = !isSubTab(tab);
   if (tab === "today") renderToday();
   else if (tab === "cal") {
     loadMonth().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
@@ -1140,6 +1266,14 @@ function switchTab(tab){
     renderCompoff();
   } else if (tab === "cx") {
     loadCancelled().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+  } else if (tab === "rf") {
+    renderRefresh();
+  } else if (tab === "chg") {
+    renderChanges();
+  } else if (tab === "feed") {
+    renderFeedPage();
+  } else if (tab === "ics") {
+    renderIcsPage();
   } else renderMe();
   window.scrollTo({top:0});
 }
@@ -1446,10 +1580,10 @@ function updateBadge(){
 async function boot(){
   state.month = monthOf(new Date());
   const wanted = new URLSearchParams(location.search).get("tab");
-  state.tab = ["today", "cal", "co", "cx", "me"].includes(wanted) ? wanted : "today";
-  const navTab = (state.tab === "co" || state.tab === "cx") ? "me" : state.tab;
+  state.tab = ["today", "cal", "me"].concat(SUBPAGES).includes(wanted) ? wanted : "today";
+  const navTab = isSubTab(state.tab) ? "me" : state.tab;
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === navTab));
-  const back0 = $("#btnBack"); if (back0) back0.hidden = !(state.tab === "co" || state.tab === "cx");
+  const back0 = $("#btnBack"); if (back0) back0.hidden = !isSubTab(state.tab);
 
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 
@@ -1471,6 +1605,10 @@ async function boot(){
   if (state.tab === "today") renderToday();
   else if (state.tab === "cal") loadMonth().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
   else if (state.tab === "cx") loadCancelled().catch(e => { $("#main").innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+  else if (state.tab === "rf") renderRefresh();
+  else if (state.tab === "chg") renderChanges();
+  else if (state.tab === "feed") renderFeedPage();
+  else if (state.tab === "ics") renderIcsPage();
   else renderMe();
   updateBadge();
   if (offline) toast("离线：显示的是上次取到的课表");

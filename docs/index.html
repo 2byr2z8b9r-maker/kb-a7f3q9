@@ -1268,12 +1268,19 @@ function paneDrop(){
 document.addEventListener("touchstart", e => {
   sw = null;
   if (swBusy || e.touches.length !== 1) return;
-  if (isSubTab(state.tab)) return;
+  if (e.target && e.target.closest && e.target.closest("nav, #header")) return;   // 页头按钮、底部导航上不接管
+  const t = e.touches[0];
+
+  if (isSubTab(state.tab)) {                          // 子页：向右滑 → 回上一级
+    sw = {ret: true, x: t.clientX, y: t.clientY, live: false, tx: 0,
+          vx: 0, lx: t.clientX, lt: Date.now()};
+    return;
+  }
+
   const i = TAB_ORDER.indexOf(state.tab);
   if (i < 0) return;
-  const t = e.touches[0];
   if (t.clientX < EDGE_GUARD || t.clientX > vw() - EDGE_GUARD) return;
-  sw = {x: t.clientX, y: t.clientY, at: Date.now(), live: false, tx: 0,
+  sw = {ret: false, x: t.clientX, y: t.clientY, at: Date.now(), live: false, tx: 0,
         dir: 0, target: "", pane: null, vx: 0, lx: t.clientX, lt: Date.now()};
 }, {passive: true});
 
@@ -1281,6 +1288,35 @@ document.addEventListener("touchmove", e => {
   if (!sw) return;
   const t = e.touches[0];
   const dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+
+  if (sw.ret) {                                  // 子页：只认往右
+    if (!sw.live) {
+      if (dx < 8) { if (Math.abs(dy) > 14) sw = null; return; }
+      if (dx < Math.abs(dy) * 1.15) { sw = null; return; }
+      sw.live = true;
+      mainEl().style.transition = "none";
+      headerEl().style.transition = "none";
+      const backTab = state.tab === "rfone" ? "rf" : "me";
+      const r = PRE[backTab];
+      if (r && r.el.isConnected) {                // 上一级那页贴到左边，一起滑进来
+        sw.backPane = r.el;
+        r.el.style.transition = "none";
+        r.el.style.top = window.scrollY + "px";
+        r.el.style.height = vh() + "px";
+        r.el.style.transform = `translateX(${-vw()}px)`;
+      }
+    }
+    e.preventDefault();
+    const off = Math.min(dx * 0.92, vw());
+    sw.tx = off;
+    mainEl().style.transform = `translateX(${off}px)`;
+    headerEl().style.transform = `translateX(${off}px)`;
+    if (sw.backPane) sw.backPane.style.transform = `translateX(${-vw() + off}px)`;
+    const dt0 = Date.now() - sw.lt;
+    if (dt0 > 0) sw.vx = (t.clientX - sw.lx) / dt0;
+    sw.lx = t.clientX; sw.lt = Date.now();
+    return;
+  }
 
   if (!sw.live) {
     if (Math.abs(dx) < 9) {
@@ -1317,6 +1353,39 @@ document.addEventListener("touchend", e => {
   if (!s0 || !s0.live) return;
   const m = mainEl();
   const w = vw();
+  const ease0 = "cubic-bezier(.22,.82,.3,1)";
+
+  if (s0.ret) {                                  // 子页右滑：够远就回上一级
+    const hd0 = headerEl();
+    const goBack = s0.tx > w * 0.22 || s0.vx > 0.45;
+    if (!goBack) {
+      animTo(m, 0, 0.3, ease0);
+      animTo(hd0, 0, 0.3, ease0);
+      if (s0.backPane) animTo(s0.backPane, -w, 0.3, ease0);
+      afterTrans(m, 300, () => {
+        m.style.transition = ""; m.style.transform = "";
+        hd0.style.transition = ""; hd0.style.transform = "";
+        if (s0.backPane) { s0.backPane.style.transition = "none"; s0.backPane.style.transform = "translateX(100vw)"; }
+      });
+      return;
+    }
+    swBusy = true;
+    const backTo = state.tab === "rfone" ? "rf" : "me";
+    animTo(m, w, 0.24, ease0);
+    animTo(hd0, w, 0.24, ease0);
+    if (s0.backPane) animTo(s0.backPane, 0, 0.24, ease0);
+    afterTrans(m, 240, () => {
+      m.style.transition = "none"; hd0.style.transition = "none";
+      switchTab(backTo);
+      m.style.transform = ""; hd0.style.transform = "";
+      if (s0.backPane) { s0.backPane.style.transition = "none"; s0.backPane.style.transform = "translateX(100vw)"; }
+      requestAnimationFrame(() => {
+        m.style.transition = ""; hd0.style.transition = "";
+        swBusy = false;
+      });
+    });
+    return;
+  }
   const far = Math.abs(s0.tx) > w * SWIPE_GO;
   const flick = (s0.dir === 1 && s0.vx < -SWIPE_V) || (s0.dir === -1 && s0.vx > SWIPE_V);
   const go = s0.target && (far || flick);

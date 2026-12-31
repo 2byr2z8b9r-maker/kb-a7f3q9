@@ -1151,6 +1151,7 @@ const wait = {
   bg: false,            // 是否已转后台跟进
   fallback: false,      // contents 读不到、回落 Pages 轮询
   runId: 0,
+  wkFail: 0,            // 走代理时连续查询失败的次数
 };
 
 /* ---------- 刷新代理（配一次，以后都不用再碰令牌） ---------- */
@@ -1331,7 +1332,11 @@ async function runState(sinceMs){
   // 走代理：不碰令牌，由 Worker 代为查询
   if (wait.mode === "worker" && wait.wk) {
     const res = await wkFetch(wait.wk, "GET", `/status?since=${sinceMs}`);
-    if (!res.ok || !res.json || !res.json.ok) return null;
+    if (!res.ok || !res.json || !res.json.ok) {
+      wait.wkFail = (wait.wkFail || 0) + 1;
+      return null;
+    }
+    wait.wkFail = 0;
     return res.json.run || null;
   }
   const token = wait.token;
@@ -1433,20 +1438,27 @@ async function doSync(){
     if (state.tab === "today") renderToday();
 
     const res = await wkFetch(wk, "POST", "/dispatch");
-    if (!res.ok) {
-      cancelWait();
-      if (res.kind === "network") { toast("连不上刷新代理，检查网络或「我的 → 刷新通道」里的地址"); return; }
-      if (res.status === 401) { toast("刷新通道口令不对，去「我的 → 刷新通道」改一下"); return; }
-      if (res.status === 429) { toast("刚触发过，稍等几十秒再点"); return; }
+    if (res.ok) {
+      try { localStorage.setItem(DISPATCH_KEY, String(Date.now())); } catch (e) {}
+      wait.phase = "queued"; wait.bg = false; wait.fallback = false; wait.runId = 0; wait.wkFail = 0;
+      toast("已触发抓取，正在排队…");
+      pollTick();
+      return;
+    }
+
+    cancelWait();
+    if (res.status === 401) { toast("刷新通道口令不对，去「我的 → 刷新通道」改一下"); return; }
+    if (res.status === 429) { toast("刚触发过，稍等几十秒再点"); return; }
+
+    /* 通道本身就打不开（超时、503、域名被拦）：不把人卡死在「排队中」，自动改用令牌方式 */
+    const down = res.kind === "network" || !res.status || res.status >= 500;
+    if (!down) {
       const msg = (res.json && res.json.error) || ("HTTP " + res.status);
       toast("触发失败：" + msg);
       return;
     }
-    try { localStorage.setItem(DISPATCH_KEY, String(Date.now())); } catch (e) {}
-    wait.phase = "queued"; wait.bg = false; wait.fallback = false; wait.runId = 0;
-    toast("已触发抓取，正在排队…");
-    pollTick();
-    return;
+    toast("刷新通道连不上，改用令牌方式");
+    // 不 return，继续走下面的令牌分支
   }
 
   let token = storedToken();
@@ -1488,6 +1500,11 @@ async function doSync(){
 
 async function pollTick(){
   if (!wait.on) return;
+  /* 走代理时连续三次问不到状态 = 这条通道断了，别再让人干等 */
+  if (wait.mode === "worker" && wait.wkFail >= 3) {
+    cancelWait("刷新通道连不上，稍后重开页面会自动拉最新");
+    return;
+  }
   const elapsed = Date.now() - wait.startedAt;
 
   if (elapsed > HARD_MS) { cancelWait("这次没等到结果，稍后打开页面会自动拉最新"); return; }

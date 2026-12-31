@@ -65,6 +65,31 @@ def load_old() -> dict[str, Any]:
         return {}
 
 
+REFRESH_KEEP = 20          # 折页里最多保留多少条刷新记录
+
+
+def load_refreshes() -> list[dict[str, Any]]:
+    path = DOCS / "refreshes.json"
+    if not path.exists():
+        return []
+    try:
+        items = json.loads(path.read_text(encoding="utf-8")).get("items") or []
+        return [x for x in items if isinstance(x, dict)]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def save_refreshes(items: list[dict[str, Any]]) -> None:
+    """每次运行都会重写这个文件：它是「最近刷新」折页的唯一数据源。
+
+    和 data.json 不同，这里不做「内容没变就不写」的判断——手动刷新了但课表没变化，
+    这件事本身也要留痕，否则用户点了刷新却看不到任何反馈。
+    """
+    path = DOCS / "refreshes.json"
+    body = {"items": items[:REFRESH_KEEP]}
+    path.write_text(json.dumps(body, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
 def diff_changes(old: dict[str, Any], new_courses: list[dict[str, Any]],
                  new_cancelled: list[dict[str, Any]], now_label: str) -> list[dict[str, Any]]:
     """和上一次的 data.json 比对，得出「最近变动」，前端直接用。"""
@@ -358,11 +383,30 @@ def main() -> None:
         "sig": sig,
     }
 
-    # 内容没变就不动任何文件，避免 Actions 每半小时刷一条空提交
     payload["sig_day"] = sig_day
     # 存休余额会随「今天」变化（到期/新产生），所以把余额也纳入指纹，保证每天一定会重写
-    if old.get("sig_day") == sig_day and (old.get("compoff") or {}).get("available") == leave["available"] \
-            and (DOCS / "data.json").exists():
+    unchanged = (old.get("sig_day") == sig_day
+                 and (old.get("compoff") or {}).get("available") == leave["available"]
+                 and (DOCS / "data.json").exists())
+
+    # 最近刷新记录：不管有没有变化都记一条，供「我的 → 最近刷新」折页使用
+    trigger = "manual" if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" else "auto"
+    log = load_refreshes()
+    if not log or log[0].get("at") != now_label:
+        log.insert(0, {
+            "at": now_label,
+            "trigger": trigger,
+            "changed": not unchanged,
+            "new_changes": len([c for c in changes if c.get("at") == now_label]),
+            "courses": len(active),
+            "cancelled": len(cancelled),
+        })
+    save_refreshes(log)
+    print(f"刷新记录：{'手动' if trigger == 'manual' else '自动'}｜"
+          f"{'课表有更新' if not unchanged else '课表无变化'}｜累计 {len(log)} 条")
+
+    # 内容没变就不动其他文件，避免 Actions 刷空提交
+    if unchanged:
         print(f"课表没有变化（{len(active)} 节正常 / {len(cancelled)} 节已取消），不重复提交")
         print("::notice::课表无变化，本次跳过提交")
         return

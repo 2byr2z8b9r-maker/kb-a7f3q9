@@ -1206,10 +1206,15 @@ function ensurePre(tab){
 let preTimer = null;
 function schedulePre(){
   clearTimeout(preTimer);
-  preTimer = setTimeout(() => {
-    if (sw || swBusy) { schedulePre(); return; }
-    TAB_ORDER.forEach(t => { const r = PRE[t]; if (!r || !r.el.isConnected || r.key !== preKey(t)) ensurePre(t); });
-  }, 1200);
+  preTimer = setTimeout(prepStep, 1200);
+}
+/* 一次只画一页，别在手边连着做，免得正好赶上用户滑动 */
+function prepStep(){
+  if (sw || swBusy) { preTimer = setTimeout(prepStep, 600); return; }
+  const todo = TAB_ORDER.filter(t => { const r = PRE[t]; return !r || !r.el.isConnected || r.key !== preKey(t); });
+  if (!todo.length) return;
+  ensurePre(todo[0]);
+  if (todo.length > 1) preTimer = setTimeout(prepStep, 280);
 }
 
 /* 把要用到的那一块挪到屏幕外侧，等手指把它拖进来 */

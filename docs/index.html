@@ -58,12 +58,6 @@
   @keyframes spin{to{transform:rotate(360deg)}}
 
   main{padding:6px 16px 8px;position:relative;z-index:2;background:var(--bg)}
-  /* 拖动时贴在旁边的那一页：连页头一起整页画出来，跟着手指一起走 */
-  .swPane{position:absolute;left:0;width:100%;box-sizing:border-box;z-index:25;contain:strict;
-    background:var(--bg);pointer-events:none;overflow:hidden;will-change:transform}
-  .swPane .paneBody{padding:6px 16px 8px}
-  .swPane header{position:absolute;top:0;left:0;width:100%;pointer-events:none;
-    background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
   @keyframes swL{from{opacity:.35;transform:translateX(26px)}to{opacity:1;transform:none}}
   @keyframes swR{from{opacity:.35;transform:translateX(-26px)}to{opacity:1;transform:none}}
   main.sw-l{animation:swL .2s cubic-bezier(.2,.8,.2,1)}
@@ -731,7 +725,6 @@ async function loadMonth(month){
   const data = await api(`/api/calendar?month=${state.month}`);
   state.cal = data;
   renderCalendar();
-  schedulePre();                                 // 月份变了，旁边那块要重画
 }
 
 function renderCalendar(){
@@ -1103,326 +1096,14 @@ function showSheet(on){
 /* ============================================================
    交互
    ============================================================ */
-/* ============================================================
-   左右滑动切页签：今日 ⇄ 日历 ⇄ 我的（跟手拖拽）
-   手指按住往左/右拖，当前页和旁边那一页（真的把下一页画出来了）
-   一起跟手平移；不松手就停在半路，松手才判断：拖过 28% 屏宽或
-   快速一甩 → 整页滑过去，否则弹回原位。就是 iOS 那种翻页手感。
-   存休、已取消、最近刷新这些子页不参与，在里面滑不会把页面顺走。
-   ============================================================ */
 const TAB_ORDER = ["today", "cal", "me"];
 const TAB_NAME = {today: "今日", cal: "日历", me: "我的"};
-const EDGE_GUARD = 26;        // 左右边缘留给系统返回手势
-const SWIPE_GO = 0.28;        // 拖过屏宽的 28% 才切
-const SWIPE_V = 0.5;          // 或者快速一甩（px/ms）
-const SW_DUR = 0.28;          // 整页滑过去用多久
-let sw = null;                // 当前手势
-let swBusy = false;           // 切换动画进行中，忽略新手势
 
 function mainEl(){ return document.getElementById("main"); }
 function headerEl(){ return document.getElementById("header"); }
 function vw(){ return document.documentElement.clientWidth || window.innerWidth; }
 function vh(){ return document.documentElement.clientHeight || window.innerHeight; }
 
-/* 拖到位移的换算：前半段跟手，后半段加阻尼，最多露 58% 屏 */
-function dragOffset(dx){
-  const w = vw(), a = Math.abs(dx), sgn = dx < 0 ? -1 : 1;
-  const knee = w * 0.34;
-  const v = a <= knee ? a : knee + (a - knee) * 0.32;
-  return sgn * Math.min(v, w * 0.58);
-}
-
-/* 起一段位移过渡：先把时长设好、读一次布局，Safari 才会真的插值，不然会瞬移一下 */
-function animTo(el, x, dur, ease){
-  el.style.transition = `transform ${dur}s ${ease}`;
-  void el.offsetHeight;
-  el.style.transform = `translateX(${x}px)`;
-}
-/* 等过渡真的走完再收尾：只用定时器在慢机器上会提前清过渡，看起来也是顿一下 */
-function afterTrans(el, ms, cb){
-  let done = false;
-  const h = ev => { if (ev.target === el && ev.propertyName === "transform") fin(); };
-  const fin = () => { if (done) return; done = true; el.removeEventListener("transitionend", h); cb(); };
-  el.addEventListener("transitionend", h);
-  setTimeout(fin, ms + 150);
-}
-
-function paneX(dir){ return dir === 1 ? vw() : -vw(); }
-
-/* 三块「旁边的页面」提前在空闲时画好放在屏幕外，
-   手指一拖动就只是挪个位置，不用临场渲染 + 重新布局（那是几十毫秒的卡顿来源） */
-const PRE = {};
-function preKey(tab){
-  const d = state.data || {};
-  const g = d.generated_at || "";
-  if (tab === "cal") return g + "|" + (state.cal ? state.cal.month : "none");
-  if (tab === "me") return g + "|" + (state.boot ? "boot" : "");
-  return g + "|" + localDateKey(new Date());
-}
-
-function buildPane(tab){
-  const hd = headerEl();
-  const p = document.createElement("div");
-  p.className = "swPane";
-  p.style.top = "0px";
-  p.style.height = vh() + "px";
-  p.style.transform = "translateX(100vw)";
-  document.body.appendChild(p);
-
-  const head = hd.cloneNode(true);              // 页头也一起滑，才是整页翻过去
-  head.removeAttribute("id");
-  head.querySelectorAll("[id]").forEach(n => n.removeAttribute("id"));
-  p.appendChild(head);
-  const body = document.createElement("div");
-  body.className = "paneBody";
-  p.appendChild(body);
-
-  const ht = $("#headTitle").textContent, hs = $("#headSub").textContent;
-  HOST = body;                                  // 内容画到这块，不动当前页
-  try {                                         // 只做同步渲染，别让异步把当前页冲掉
-    if (tab === "cal") { if (state.cal) renderCalendar(); }
-    else if (tab === "me") renderMe();
-    else renderToday();
-  } finally { HOST = null; }
-  const t2 = $("#headTitle").textContent, s2 = $("#headSub").textContent;
-  head.querySelector(".head-title").textContent = t2;
-  head.querySelector(".head-sub").textContent = s2;
-  $("#headTitle").textContent = ht; $("#headSub").textContent = hs;
-  p.dataset.title = t2;
-  p.dataset.sub = s2;
-  return p;
-}
-
-function ensurePre(tab, warm){
-  const k = preKey(tab);
-  let r = PRE[tab];
-  if (r && r.el.isConnected && r.key === k) return r.el;
-  if (r && r.el.isConnected) r.el.remove();
-  const el = buildPane(tab);
-  PRE[tab] = {el, key: k};
-  if (warm) {                                   // 先在屏幕里透明地画一帧，滑动时就不用现画了
-    el.style.opacity = "0";
-    el.style.transform = "translateX(0px)";
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      el.style.transform = "translateX(100vw)";
-      el.style.opacity = "";
-    }));
-  }
-  return el;
-}
-
-let preTimer = null;
-function schedulePre(){
-  clearTimeout(preTimer);
-  preTimer = setTimeout(prepStep, 1200);
-}
-/* 一次只画一页，别在手边连着做，免得正好赶上用户滑动 */
-function prepStep(){
-  if (sw || swBusy) { preTimer = setTimeout(prepStep, 600); return; }
-  const todo = TAB_ORDER.filter(t => { const r = PRE[t]; return !r || !r.el.isConnected || r.key !== preKey(t); });
-  if (!todo.length) return;
-  ensurePre(todo[0], true);
-  if (todo.length > 1) preTimer = setTimeout(prepStep, 280);
-}
-
-/* 把要用到的那一块挪到屏幕外侧，等手指把它拖进来 */
-function paneBuild(target, dir){
-  const p = ensurePre(target);
-  document.querySelectorAll("#swPane").forEach(x => { if (x !== p) x.removeAttribute("id"); });
-  p.id = "swPane";
-  p.style.transition = "none";
-  p.style.top = window.scrollY + "px";
-  p.style.height = vh() + "px";
-  p.style.transform = `translateX(${paneX(dir)}px)`;
-  return p;
-}
-
-/* 落定：直接把旁边那块已经画好的页面搬进来，不重渲染，省掉一整次重建 DOM */
-function settleFromPane(target, pane){
-  const m = mainEl();
-  const body = pane.querySelector(".paneBody");
-  const t2 = pane.querySelector(".head-title").textContent;
-  const s2 = pane.querySelector(".head-sub").textContent;
-  m.style.transition = "none";
-  m.replaceChildren(...body.childNodes);
-  m.style.transform = "translateX(0)";
-  $("#headTitle").textContent = t2;
-  $("#headSub").textContent = s2;
-  state.tab = target;
-  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === target));
-  const back = $("#btnBack"); if (back) back.hidden = true;
-  delete PRE[target];                           // 这块被搬空了，下次空闲再画一块
-  pane.remove();
-  window.scrollTo({ top: 0 });
-  schedulePre();
-}
-
-function paneDrop(){
-  const p = document.getElementById("swPane");
-  if (!p) return;
-  const isPre = Object.keys(PRE).some(k => PRE[k].el === p);
-  if (isPre) { p.style.transition = "none"; p.style.transform = "translateX(100vw)"; }  // 留着下次用
-  else p.remove();
-}
-
-document.addEventListener("touchstart", e => {
-  sw = null;
-  if (swBusy || e.touches.length !== 1) return;
-  if (e.target && e.target.closest && e.target.closest("nav, #header")) return;   // 页头按钮、底部导航上不接管
-  const t = e.touches[0];
-
-  if (isSubTab(state.tab)) {                          // 子页：向右滑 → 回上一级
-    sw = {ret: true, x: t.clientX, y: t.clientY, live: false, tx: 0,
-          vx: 0, lx: t.clientX, lt: Date.now()};
-    return;
-  }
-
-  const i = TAB_ORDER.indexOf(state.tab);
-  if (i < 0) return;
-  if (t.clientX < EDGE_GUARD || t.clientX > vw() - EDGE_GUARD) return;
-  sw = {ret: false, x: t.clientX, y: t.clientY, at: Date.now(), live: false, tx: 0,
-        dir: 0, target: "", pane: null, vx: 0, lx: t.clientX, lt: Date.now()};
-}, {passive: true});
-
-document.addEventListener("touchmove", e => {
-  if (!sw) return;
-  const t = e.touches[0];
-  const dx = t.clientX - sw.x, dy = t.clientY - sw.y;
-
-  if (sw.ret) {                                  // 子页：只认往右
-    if (!sw.live) {
-      if (dx < 8) { if (Math.abs(dy) > 14) sw = null; return; }
-      if (dx < Math.abs(dy) * 1.15) { sw = null; return; }
-      sw.live = true;
-      mainEl().style.transition = "none";
-      headerEl().style.transition = "none";
-      const backTab = state.tab === "rfone" ? "rf" : "me";
-      const r = PRE[backTab];
-      if (r && r.el.isConnected) {                // 上一级那页贴到左边，一起滑进来
-        sw.backPane = r.el;
-        r.el.style.transition = "none";
-        r.el.style.top = window.scrollY + "px";
-        r.el.style.height = vh() + "px";
-        r.el.style.transform = `translateX(${-vw()}px)`;
-      }
-    }
-    e.preventDefault();
-    const off = Math.min(dx * 0.92, vw());
-    sw.tx = off;
-    mainEl().style.transform = `translateX(${off}px)`;
-    headerEl().style.transform = `translateX(${off}px)`;
-    if (sw.backPane) sw.backPane.style.transform = `translateX(${-vw() + off}px)`;
-    const dt0 = Date.now() - sw.lt;
-    if (dt0 > 0) sw.vx = (t.clientX - sw.lx) / dt0;
-    sw.lx = t.clientX; sw.lt = Date.now();
-    return;
-  }
-
-  if (!sw.live) {
-    if (Math.abs(dx) < 9) {
-      if (Math.abs(dy) > 12) sw = null;        // 判定为上下滚动，放手
-      return;
-    }
-    if (Math.abs(dx) < Math.abs(dy) * 1.15) { sw = null; return; }
-    sw.dir = dx < 0 ? 1 : -1;
-    const i = TAB_ORDER.indexOf(state.tab);
-    const n = i + sw.dir;
-    sw.target = (n >= 0 && n < TAB_ORDER.length) ? TAB_ORDER[n] : "";
-    sw.live = true;
-    const m = mainEl();
-    m.style.transition = "none";
-    headerEl().style.transition = "none";
-    if (sw.target) sw.pane = paneBuild(sw.target, sw.dir);   // 旁边那页画出来
-  }
-
-  e.preventDefault();                          // 横向接管，别让页面上下乱滚
-  const m = mainEl();
-  const off = sw.target ? dragOffset(dx) : dx * 0.22;   // 到头了就给橡皮筋
-  sw.tx = off;
-  m.style.transform = `translateX(${off}px)`;
-  headerEl().style.transform = `translateX(${off}px)`;
-  if (sw.pane) sw.pane.style.transform = `translateX(${paneX(sw.dir) + off}px)`;
-
-  const dt = Date.now() - sw.lt;
-  if (dt > 0) sw.vx = (t.clientX - sw.lx) / dt;
-  sw.lx = t.clientX; sw.lt = Date.now();
-}, {passive: false});
-
-document.addEventListener("touchend", e => {
-  const s0 = sw; sw = null;
-  if (!s0 || !s0.live) return;
-  const m = mainEl();
-  const w = vw();
-  const ease0 = "cubic-bezier(.22,.82,.3,1)";
-
-  if (s0.ret) {                                  // 子页右滑：够远就回上一级
-    const hd0 = headerEl();
-    const goBack = s0.tx > w * 0.22 || s0.vx > 0.45;
-    if (!goBack) {
-      animTo(m, 0, 0.3, ease0);
-      animTo(hd0, 0, 0.3, ease0);
-      if (s0.backPane) animTo(s0.backPane, -w, 0.3, ease0);
-      afterTrans(m, 300, () => {
-        m.style.transition = ""; m.style.transform = "";
-        hd0.style.transition = ""; hd0.style.transform = "";
-        if (s0.backPane) { s0.backPane.style.transition = "none"; s0.backPane.style.transform = "translateX(100vw)"; }
-      });
-      return;
-    }
-    swBusy = true;
-    const backTo = state.tab === "rfone" ? "rf" : "me";
-    animTo(m, w, 0.24, ease0);
-    animTo(hd0, w, 0.24, ease0);
-    if (s0.backPane) animTo(s0.backPane, 0, 0.24, ease0);
-    afterTrans(m, 240, () => {
-      m.style.transition = "none"; hd0.style.transition = "none";
-      switchTab(backTo);
-      m.style.transform = ""; hd0.style.transform = "";
-      if (s0.backPane) { s0.backPane.style.transition = "none"; s0.backPane.style.transform = "translateX(100vw)"; }
-      requestAnimationFrame(() => {
-        m.style.transition = ""; hd0.style.transition = "";
-        swBusy = false;
-      });
-    });
-    return;
-  }
-  const far = Math.abs(s0.tx) > w * SWIPE_GO;
-  const flick = (s0.dir === 1 && s0.vx < -SWIPE_V) || (s0.dir === -1 && s0.vx > SWIPE_V);
-  const go = s0.target && (far || flick);
-  const ease = "cubic-bezier(.22,.82,.3,1)";
-  const hd = headerEl();
-
-  if (!go) {                                    // 没到位：两页一起弹回原位
-    animTo(m, 0, 0.3, ease);
-    animTo(hd, 0, 0.3, ease);
-    if (s0.pane) animTo(s0.pane, paneX(s0.dir), 0.3, ease);
-    afterTrans(m, 300, () => {
-      m.style.transition = ""; m.style.minHeight = "";
-      hd.style.transition = ""; hd.style.transform = "";
-      paneDrop();
-    });
-    return;
-  }
-
-  // 到位：当前页滑出去，旁边那页整屏滑进来（两个一起走，中间无缝）
-  swBusy = true;
-  const out = s0.dir === 1 ? -w : w;
-  animTo(m, out, SW_DUR, ease);
-  animTo(hd, out, SW_DUR, ease);
-  if (s0.pane) animTo(s0.pane, 0, SW_DUR, ease);
-  afterTrans(m, SW_DUR * 1000, () => {
-    if (s0.pane) {
-      settleFromPane(s0.target, s0.pane);       // 旁边那块已经画好了，直接搬过来
-    } else {
-      m.style.transition = "none";
-      switchTab(s0.target);
-      m.style.transform = "translateX(0)";
-    }
-    m.style.transition = ""; m.style.minHeight = "";
-    hd.style.transition = "none"; hd.style.transform = "";
-    requestAnimationFrame(() => { hd.style.transition = ""; swBusy = false; });
-  });
-}, {passive: true});
 
 document.addEventListener("click", ev => {
   const tabBtn = ev.target.closest("nav button");
@@ -1969,7 +1650,6 @@ async function refreshAll(){
   else if (state.tab === "co") renderCompoff();
   else if (state.tab === "me") renderMe();
   updateBadge();
-  schedulePre();
 }
 
 function updateBadge(){
@@ -2015,12 +1695,7 @@ async function boot(){
   else if (state.tab === "ics") renderIcsPage();
   else renderMe();
   updateBadge();
-  /* 顺手把日历月份数据算好放着，左右滑动时旁边那页才有内容可看 */
-  if (!state.cal && state.data) {
-    api("/api/calendar?month=" + state.month).then(d => { if (!state.cal) state.cal = d; }).catch(()=>{});
-  }
   if (offline) toast("离线：显示的是上次取到的课表");
-  schedulePre();                                 // 空闲时把另外两页画好，滑动时不卡
 }
 
 /* 从后台切回前台，超过 2 分钟就再拉一次最新数据 */

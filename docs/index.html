@@ -1166,7 +1166,7 @@ function buildPane(tab){
   p.className = "swPane";
   p.style.top = "0px";
   p.style.height = vh() + "px";
-  p.style.transform = "translateX(150vw)";
+  p.style.transform = "translateX(100vw)";
   document.body.appendChild(p);
 
   const head = hd.cloneNode(true);              // 页头也一起滑，才是整页翻过去
@@ -1204,7 +1204,7 @@ function ensurePre(tab, warm){
     el.style.opacity = "0";
     el.style.transform = "translateX(0px)";
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      el.style.transform = "translateX(150vw)";
+      el.style.transform = "translateX(100vw)";
       el.style.opacity = "";
     }));
   }
@@ -1261,7 +1261,7 @@ function paneDrop(){
   const p = document.getElementById("swPane");
   if (!p) return;
   const isPre = Object.keys(PRE).some(k => PRE[k].el === p);
-  if (isPre) { p.style.transition = "none"; p.style.transform = "translateX(150vw)"; }  // 留着下次用
+  if (isPre) { p.style.transition = "none"; p.style.transform = "translateX(100vw)"; }  // 留着下次用
   else p.remove();
 }
 

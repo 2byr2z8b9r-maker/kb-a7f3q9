@@ -398,7 +398,9 @@ def main() -> None:
         log.insert(0, {
             "at": now_label,
             "trigger": trigger,
-            "changed": not unchanged,
+            # 「有更新」只指课程真的增删改了；存休余额跨天导致的 sig 变化不算，
+            # 否则点开这条却没有任何课可看。
+            "changed": bool(this_time),
             "new_changes": len(this_time),
             # 这一次刷新具体改了哪几节：前端点开「有更新」那条就能看到，
             # 不用再去「最近变动」里翻。只留类型/标题/说明，最多 REFRESH_DETAIL_KEEP 条。

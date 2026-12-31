@@ -904,7 +904,7 @@ function groupBy(array, keyFn){
 
 function renderRefresh(){
   const rf = state.refreshes || [];
-  const man = rf.filter(x => x.trigger === "manual").length;
+  const man = rf.filter(x => x.trigger === "manual" && !x.est).length;
   const chgN = rf.filter(x => x.changed).length;
   $("#headTitle").textContent = "最近刷新";
 
@@ -925,12 +925,15 @@ function renderRefresh(){
       <div class="rf-day"><span>${dayLabel(g.k)}</span><span class="c">${g.rows.length} 次</span></div>
       <div class="rf-card">
         ${g.rows.map(x => {
-          const isMan = x.trigger === "manual";
+          const isMan = x.trigger === "manual" && !x.est;
+          const tag = x.est
+            ? `<span class="rf-m">历史</span>`
+            : `<span class="rf-m${isMan ? " man" : ""}">${isMan ? "手动" : "自动"}</span>`;
           const res = x.changed
             ? `<span class="rf-r"><span class="pd"></span><span class="rf-sx up">有更新</span></span>`
             : `<span class="rf-r"><span class="pg"></span><span class="rf-sx">无变化</span></span>`;
           return `<div class="rf-row${isMan ? " man" : ""}${x.changed ? " tap" : ""}"${x.changed ? ` data-ri="${rf.indexOf(x)}"` : ""}><span class="rf-t">${hmOf(x.at)}</span>
-            <span class="rf-m${isMan ? " man" : ""}">${isMan ? "手动" : "自动"}</span>${res}<span class="rf-go">${x.changed ? "›" : ""}</span></div>`;
+            ${tag}${res}<span class="rf-go">${x.changed ? "›" : ""}</span></div>`;
         }).join("")}
       </div>`).join("")}
     <div class="hint">只保留最近 ${REFRESH_SHOW} 次：手动刷新成功立刻记一条，自动刷新是 GitHub 每天 9/12/15/18 点跑。</div>`;
@@ -946,10 +949,10 @@ function renderRefreshOne(){
   const isMan = x.trigger === "manual";
   const list = Array.isArray(x.changes) ? x.changes : [];
   const TAG = {new: ["新增", "gray"], changed: ["调课", ""], cancelled: ["停课", "warn"], removed: ["撤排", "warn"]};
-  $("#headSub").textContent = `${whenText(x.at)} · ${isMan ? "手动" : "自动"}`;
+  $("#headSub").textContent = `${whenText(x.at)} · ${x.est ? "历史记录" : (isMan ? "手动" : "自动")}`;
 
   const cnt = list.length || x.new_changes || 0;
-  const head = `<div class="hint" style="padding:4px 2px 0">${isMan ? "你手动点的刷新" : "GitHub 定时自动跑的刷新"}${
+  const head = `<div class="hint" style="padding:4px 2px 0">${x.est ? "从提交历史补回来的一次同步" : (isMan ? "你手动点的刷新" : "GitHub 定时自动跑的刷新")}${
     x.changed ? (cnt ? ` · 变动 ${cnt} 处` : " · 课表有更新") : " · 课表没有变化"}</div>`;
 
   const hasField = Array.isArray(x.changes);

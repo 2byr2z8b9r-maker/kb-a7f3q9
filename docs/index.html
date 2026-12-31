@@ -491,6 +491,16 @@ function whenText(s){
   return `${pad(t.getMonth()+1)}-${pad(t.getDate())} ${pad(t.getHours())}:${pad(t.getMinutes())}`;
 }
 
+/* 只到分钟、不带日期：今天更新的课表就只写 11:02；跨天才带日期，免得看不出是哪天 */
+function whenShort(s){
+  if (!s) return "—";
+  const t = new Date(s);
+  if (isNaN(t)) return s;
+  const n = new Date();
+  const sameDay = t.getFullYear() === n.getFullYear() && t.getMonth() === n.getMonth() && t.getDate() === n.getDate();
+  return sameDay ? `${pad(t.getHours())}:${pad(t.getMinutes())}` : whenText(s);
+}
+
 /* 分钟 → “X小时Y分” / “Y分”，时长口径：下课时间 − 上课时间 */
 function courseMinutes(c){
   const s = new Date(c.start_at), e = new Date(c.end_at);
@@ -618,7 +628,7 @@ function syncStrip(){
   if (!s) return `<div class="strip"><span class="dot warn"></span><span>还没取到课表</span>
     <button class="link" id="stripSync">重试</button></div>`;
   const when = s.finished_at || s.started_at;
-  const label = whenText(when);
+  const label = whenShort(when);
   if (s.status === "error") {
     return `<div class="strip"><span class="dot err"></span><span>上次同步失败 · ${label}</span>
       <button class="link" id="stripSync">重试</button></div>`;
@@ -630,7 +640,7 @@ function syncStrip(){
   }
   const b0 = state.boot || {};
   const total = (b0.stats && b0.stats.total) || ((b0.courses || []).length + (b0.cancelled || []).length);
-  return `<div class="strip"><span class="dot"></span><span>课表更新于 ${label} · 共 ${total} 节课 · 每天 9/12/15/18 点自动更新，点刷新可立即抓取</span>
+  return `<div class="strip"><span class="dot"></span><span>课表更新于 ${label} · 共 ${total} 节课</span>
     <button class="link" id="stripSync">刷新</button></div>`;
 }
 

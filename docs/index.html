@@ -814,19 +814,15 @@ function renderMe(){
   const latestAt = (rf[0] && rf[0].at) || b.generated_at;   // 有过刷新记录就按它显示，否则回落抓取时间
 
 
-  const co = coData();
-  const coSub = co ? `当前可用 ${coNum(co.available)} 天 · 产生、到期、被哪次调休用掉都在这` : "休息日上课产生的调休都在这";
-  const cxN = b.cancelled_count || 0;
-
   $("#main").innerHTML = `
     <div class="sec-title">台账</div>
     <div class="card">
       <button class="row" id="rowCo">
-        <span class="grow"><span class="t">存休</span><span class="s">${esc(coSub)}</span></span>
+        <span class="grow"><span class="t">存休</span></span>
         <span class="chev">›</span>
       </button>
       <button class="row" id="rowCx">
-        <span class="grow"><span class="t">已取消的课</span><span class="s">MIS 里已取消或无法授课的课，共 ${cxN} 节</span></span>
+        <span class="grow"><span class="t">已取消的课</span></span>
         <span class="chev">›</span>
       </button>
     </div>

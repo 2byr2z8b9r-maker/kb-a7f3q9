@@ -948,8 +948,9 @@ function renderRefreshOne(){
   const TAG = {new: ["新增", "gray"], changed: ["调课", ""], cancelled: ["停课", "warn"], removed: ["撤排", "warn"]};
   $("#headSub").textContent = `${whenText(x.at)} · ${isMan ? "手动" : "自动"}`;
 
+  const cnt = list.length || x.new_changes || 0;
   const head = `<div class="hint" style="padding:4px 2px 0">${isMan ? "你手动点的刷新" : "GitHub 定时自动跑的刷新"}${
-    x.changed ? ` · 变动 ${x.new_changes || list.length} 处` : " · 课表没有变化"}</div>`;
+    x.changed ? (cnt ? ` · 变动 ${cnt} 处` : " · 课表有更新") : " · 课表没有变化"}</div>`;
 
   const hasField = Array.isArray(x.changes);
   let body;
@@ -959,7 +960,8 @@ function renderRefreshOne(){
     body = `<div class="empty">这次课表本身没改，变化来自存休余额跨天（产生或到期）。<br>
       <button class="act-btn ghost" id="btnToChg" style="margin-top:14px">看最近变动</button></div>`;
   } else if (!list.length) {
-    body = `<div class="empty">这条记录是加明细之前留下的，只存了「变动 ${x.new_changes || 0} 处」的计数，具体改了哪几节没留下来。<br>
+    body = `<div class="empty">这条记录出现在存明细之前，那次具体改了哪几节没留下来。<br>
+      从下一次课表有变动起，这里会逐条列出改了哪几节。<br>
       <button class="act-btn ghost" id="btnToChg" style="margin-top:14px">看最近变动</button></div>`;
   } else {
     body = `<div class="sec-title">改了这几节</div>

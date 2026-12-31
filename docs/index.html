@@ -57,7 +57,12 @@
   .icon-btn.spin svg{animation:spin .9s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
 
-  main{padding:6px 16px 8px}
+  main{padding:6px 16px 8px;position:relative;z-index:2;background:var(--bg)}
+  /* 拖动时右侧露出来的那块：显示将要去的那一页名字，不是空白 */
+  #swPeek{position:fixed;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;
+    pointer-events:none;opacity:0}
+  #swPeek span{font-size:26px;font-weight:650;letter-spacing:8px;color:#c3cad5;
+    transform:translateX(var(--px,0))}
   @keyframes swL{from{opacity:.35;transform:translateX(26px)}to{opacity:1;transform:none}}
   @keyframes swR{from{opacity:.35;transform:translateX(-26px)}to{opacity:1;transform:none}}
   main.sw-l{animation:swL .2s cubic-bezier(.2,.8,.2,1)}
@@ -1094,39 +1099,127 @@ function showSheet(on){
    交互
    ============================================================ */
 /* ============================================================
-   左右滑动切页签：今日 ⇄ 日历 ⇄ 我的
-   只在这三个主页之间生效；存休、已取消、最近刷新这些子页不参与，
-   在里面滑不会把页面顺走。左滑去下一页，右滑回上一页。
+   左右滑动切页签：今日 ⇄ 日历 ⇄ 我的（跟手拖拽）
+   手指按住往左/右拖，页面随手指实时平移；不松手就一直停在半路，
+   松手后才判断：拖过 26% 屏宽或快速一甩 → 切过去，否则弹回原位。
+   存休、已取消、最近刷新这些子页不参与，在里面滑不会把页面顺走。
    ============================================================ */
 const TAB_ORDER = ["today", "cal", "me"];
-const SWIPE_MIN_X = 56;      // 横向至少滑 56px
-const SWIPE_MAX_Y = 70;      // 纵向别超过 70px，免得把上下滚当成横滑
-const SWIPE_MAX_MS = 700;    // 超过 0.7 秒当作慢慢拖，不切
-const EDGE_GUARD = 26;       // 左右边缘留给 iOS 的返回手势
-let swipe = null;
+const TAB_NAME = {today: "今日", cal: "日历", me: "我的"};
+const EDGE_GUARD = 26;        // 左右边缘留给系统返回手势
+const SWIPE_GO = 0.32;        // 拖过屏宽的 32% 才切
+const SWIPE_V = 0.6;          // 或者快速一甩（px/ms）
+let sw = null;                // 当前手势
+let swBusy = false;           // 切换动画进行中，忽略新手势
+
+function mainEl(){ return document.getElementById("main"); }
+function peekEl(){
+  let el = document.getElementById("swPeek");
+  if (!el) { el = document.createElement("div"); el.id = "swPeek"; el.innerHTML = "<span></span>"; document.body.appendChild(el); }
+  return el;
+}
+function peekShow(name, p, tx, dir){
+  const el = peekEl();
+  el.firstChild.textContent = name || "";
+  el.style.opacity = String(Math.min(p * 1.7, 0.92));
+  // 文字跟着「露出来的那块」居中，别躲在页面底下
+  const w = window.innerWidth;
+  const cx = dir === 1 ? w + tx / 2 : tx / 2;
+  el.firstChild.style.setProperty("--px", `${cx - w / 2}px`);
+}
+function peekHide(){ const el = document.getElementById("swPeek"); if (el) el.style.opacity = "0"; }
+
+/* 拖到位移的换算：前半段跟手，后半段加阻尼，最多露 58% 屏 */
+function dragOffset(dx){
+  const w = window.innerWidth, a = Math.abs(dx), sgn = dx < 0 ? -1 : 1;
+  const knee = w * 0.34;
+  const v = a <= knee ? a : knee + (a - knee) * 0.32;
+  return sgn * Math.min(v, w * 0.58);
+}
 
 document.addEventListener("touchstart", e => {
-  swipe = null;
-  if (e.touches.length !== 1) return;
-  const t = e.touches[0];
-  if (t.clientX < EDGE_GUARD || t.clientX > window.innerWidth - EDGE_GUARD) return;
-  swipe = {x: t.clientX, y: t.clientY, at: Date.now()};
-}, {passive: true});
-
-document.addEventListener("touchend", e => {
-  const s0 = swipe; swipe = null;
-  if (!s0 || isSubTab(state.tab)) return;
-  const t = e.changedTouches && e.changedTouches[0];
-  if (!t) return;
-  const dx = t.clientX - s0.x, dy = t.clientY - s0.y;
-  if (Date.now() - s0.at > SWIPE_MAX_MS) return;
-  if (Math.abs(dx) < SWIPE_MIN_X || Math.abs(dy) > SWIPE_MAX_Y) return;
-  if (Math.abs(dx) < Math.abs(dy) * 1.4) return;       // 斜着划的别算
+  sw = null;
+  if (swBusy || e.touches.length !== 1) return;
+  if (isSubTab(state.tab)) return;
   const i = TAB_ORDER.indexOf(state.tab);
   if (i < 0) return;
-  const n = i + (dx < 0 ? 1 : -1);
-  if (n < 0 || n >= TAB_ORDER.length) return;
-  switchTab(TAB_ORDER[n], {from: dx < 0 ? "l" : "r"});
+  const t = e.touches[0];
+  if (t.clientX < EDGE_GUARD || t.clientX > window.innerWidth - EDGE_GUARD) return;
+  sw = {x: t.clientX, y: t.clientY, at: Date.now(), live: false, tx: 0,
+        dir: 0, target: "", vx: 0, lx: t.clientX, lt: Date.now()};
+}, {passive: true});
+
+document.addEventListener("touchmove", e => {
+  if (!sw) return;
+  const t = e.touches[0];
+  const dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+
+  if (!sw.live) {
+    if (Math.abs(dx) < 9) {
+      if (Math.abs(dy) > 12) sw = null;        // 判定为上下滚动，放手
+      return;
+    }
+    if (Math.abs(dx) < Math.abs(dy) * 1.15) { sw = null; return; }
+    sw.dir = dx < 0 ? 1 : -1;
+    const i = TAB_ORDER.indexOf(state.tab);
+    const n = i + sw.dir;
+    sw.target = (n >= 0 && n < TAB_ORDER.length) ? TAB_ORDER[n] : "";
+    sw.live = true;
+    const m = mainEl();
+    m.style.transition = "none";
+    m.style.minHeight = window.innerHeight + "px";     // 拖动时挡住底下，别穿帮
+    if (sw.target) peekShow(TAB_NAME[sw.target], 0, 0, sw.dir);
+  }
+
+  e.preventDefault();                          // 横向接管，别让页面上下乱滚
+  const m = mainEl();
+  const off = sw.target ? dragOffset(dx) : dx * 0.22;   // 到头了就给橡皮筋
+  sw.tx = off;
+  m.style.transform = `translateX(${off}px)`;
+  const p = Math.abs(off) / (window.innerWidth * 0.55);
+  if (sw.target) peekShow(TAB_NAME[sw.target], p, off, sw.dir);
+
+  const dt = Date.now() - sw.lt;
+  if (dt > 0) sw.vx = (t.clientX - sw.lx) / dt;
+  sw.lx = t.clientX; sw.lt = Date.now();
+}, {passive: false});
+
+document.addEventListener("touchend", e => {
+  const s0 = sw; sw = null;
+  if (!s0 || !s0.live) return;
+  const m = mainEl();
+  const w = window.innerWidth;
+  const far = Math.abs(s0.tx) > w * SWIPE_GO;
+  const flick = (s0.dir === 1 && s0.vx < -SWIPE_V) || (s0.dir === -1 && s0.vx > SWIPE_V);
+  const go = s0.target && (far || flick);
+
+  if (!go) {                                    // 没到位：弹回原位
+    m.style.transition = "transform .3s cubic-bezier(.22,.9,.3,1)";
+    m.style.transform = "translateX(0)";
+    peekHide();
+    setTimeout(() => { m.style.transition = ""; m.style.minHeight = ""; }, 320);
+    return;
+  }
+
+  // 到位：旧页顺着手指方向滑出去，新页从另一侧接进来
+  swBusy = true;
+  const out = s0.dir === 1 ? -w : w;
+  const target = s0.target;
+  m.style.transition = "transform .24s cubic-bezier(.32,.72,.3,1)";
+  m.style.transform = `translateX(${out}px)`;
+  setTimeout(() => {
+    switchTab(target);
+    m.style.transition = "none";
+    m.style.transform = `translateX(${-out * 0.42}px)`;
+    void m.offsetWidth;
+    m.style.transition = "transform .26s cubic-bezier(.22,.85,.3,1)";
+    m.style.transform = "translateX(0)";
+    peekHide();
+    setTimeout(() => {
+      m.style.transition = ""; m.style.minHeight = "";
+      swBusy = false;
+    }, 300);
+  }, 225);
 }, {passive: true});
 
 document.addEventListener("click", ev => {

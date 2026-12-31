@@ -789,13 +789,6 @@ function renderMe(){
   const b = state.boot || {};
   const changed = b.recent_changes || [];
 
-  const wkS = storedWorker();
-  const wkSub = wkS.url
-    ? "已接上代理 · 点「立即更新」不用再填令牌"
-    : "还没配 · 配一次之后，刷新就不需要令牌了";
-  const syncNowSub = wkS.url
-    ? "点一下会立刻让 GitHub 去中公抓一次（不受 9–18 点限制）"
-    : "点一下会立刻让 GitHub 去中公抓一次（手动刷新不受 9–18 点限制）；更新令牌只存这台设备";
 
   const co = coData();
   const coSub = co ? `当前可用 ${coNum(co.available)} 天 · 产生、到期、被哪次调休用掉都在这` : "休息日上课产生的调休都在这";
@@ -834,10 +827,8 @@ function renderMe(){
       <div class="kv"><span>课表更新于</span><span>${whenText(b.generated_at)}</span></div>
       <div class="kv"><span>课表规模</span><span>${(b.stats && b.stats.total) || 0} 节课</span></div>
       <div class="kv"><span>已取消</span><span>${b.cancelled_count || 0} 节（见上方入口）</span></div>
-      <button class="row" id="rowWorker"><span class="grow"><span class="t">刷新通道</span>
-        <span class="s">${wkSub}</span></span><span class="chev">›</span></button>
       <button class="row" id="rowSyncNow"><span class="grow"><span class="t">立即更新</span>
-        <span class="s">${syncNowSub}</span></span><span class="chev">›</span></button>
+        <span class="s">点一下会立刻让 GitHub 去中公抓一次（手动刷新不受 9–18 点限制）；更新令牌只存这台设备</span></span><span class="chev">›</span></button>
     </div>
 
     <details class="co-fold">
@@ -933,7 +924,6 @@ document.addEventListener("click", ev => {
   if (ev.target.closest("#rowCx")) { switchTab("cx"); return; }
   if (ev.target.closest("#btnSync")) { doSync(); return; }
   if (ev.target.closest("#rowSyncNow")) { doSync(); return; }
-  if (ev.target.closest("#rowWorker")) { workerDialog(); return; }
 
   if (ev.target.closest("#rowFeed")) {
     const u = feedUrl();
@@ -1131,10 +1121,11 @@ function switchTab(tab){
    ============================================================ */
 const GH_REPO = "2byr2z8b9r-maker/kb-a7f3q9";
 const GH_WORKFLOW = "sync.yml";
+/* 刷新代理方案已下线，清掉本机残留的配置 */
+try { localStorage.removeItem("kb-worker-url"); localStorage.removeItem("kb-worker-key"); } catch (e) {}
+
 const TOKEN_KEY = "kb-gh-token";
 const DISPATCH_KEY = "kb-last-dispatch";
-const WK_URL_KEY = "kb-worker-url";     // 刷新代理地址（Cloudflare Worker）
-const WK_KEY_KEY = "kb-worker-key";     // 刷新代理口令
 const COOLDOWN_MS = 2 * 60 * 1000;        // 2 分钟冷却，避免连点刷出一堆运行
 const POLL_FAST_MS = 3000;                // 前 60 秒每 3 秒查一次运行状态
 const POLL_FAST_UNTIL = 60000;
@@ -1145,54 +1136,11 @@ const HARD_MS = 8 * 60 * 1000;            // 后台最迟 8 分钟收手
 
 const wait = {
   on: false, token: "", baseline: "", startedAt: 0, timer: null,
-  mode: "token",        // token 用本机令牌直连 GitHub / worker 走刷新代理
-  wk: null,             // 走代理时的 {url, key}
   phase: "queued",      // queued 排队中 / running 正在抓 / loading 正在载入 / done 完成
   bg: false,            // 是否已转后台跟进
   fallback: false,      // contents 读不到、回落 Pages 轮询
   runId: 0,
-  wkFail: 0,            // 走代理时连续查询失败的次数
 };
-
-/* ---------- 刷新代理（配一次，以后都不用再碰令牌） ---------- */
-function storedWorker(){
-  let url = "", key = "";
-  try {
-    url = localStorage.getItem(WK_URL_KEY) || "";
-    key = localStorage.getItem(WK_KEY_KEY) || "";
-  } catch (e) {}
-  return { url: String(url).trim().replace(/\/+$/, ""), key: String(key).trim() };
-}
-function saveWorker(url, key){
-  try {
-    url ? localStorage.setItem(WK_URL_KEY, url) : localStorage.removeItem(WK_URL_KEY);
-    key ? localStorage.setItem(WK_KEY_KEY, key) : localStorage.removeItem(WK_KEY_KEY);
-  } catch (e) {}
-}
-
-const workerReady = () => !!storedWorker().url;
-
-async function wkFetch(wk, method, path, body){
-  const url = wk.url + path;
-  let r;
-  try {
-    r = await fetch(url, {
-      method,
-      headers: Object.assign({"X-Kb-Key": wk.key}, body ? {"Content-Type": "application/json"} : {}),
-      body: body ? JSON.stringify(body) : undefined,
-      cache: "no-store",
-    });
-  } catch (e) {
-    return { ok: false, kind: "network" };
-  }
-  if (path === "/data") {
-    if (!r.ok) return { ok: false, status: r.status };
-    try { return { ok: true, data: await r.json() }; } catch (e) { return { ok: false, status: r.status }; }
-  }
-  let j = null;
-  try { j = await r.json(); } catch (e) {}
-  return { ok: r.ok, status: r.status, json: j };
-}
 
 function storedToken(){ try { return localStorage.getItem(TOKEN_KEY) || ""; } catch (e) { return ""; } }
 function saveToken(v){
@@ -1215,8 +1163,7 @@ function askToken(errMsg){
         <input id="tokenInput" type="password" autocomplete="off" autocapitalize="off"
                spellcheck="false" placeholder="github_pat_…" />
         <div class="tdl-hint">GitHub → Settings → Developer settings → Fine-grained tokens：
-          只勾 kb-a7f3q9 一个仓库；权限给 Actions 读写、Contents 只读（用来读最新 data.json）、Metadata 只读。
-          <br><br>嫌每次都要填？去「我的 → 刷新通道」配一个代理，之后刷新就不用令牌了。</div>
+          只勾 kb-a7f3q9 一个仓库；权限给 Actions 读写、Contents 只读（用来读最新 data.json）、Metadata 只读。</div>
         <div class="tdl-row">
           <button class="tdl-btn ghost" id="tokenCancel">取消</button>
           <button class="tdl-btn" id="tokenOk">保存并刷新</button>
@@ -1234,77 +1181,6 @@ function askToken(errMsg){
     };
     input.addEventListener("keydown", e => { if (e.key === "Enter") $("#tokenOk").click(); });
     wrap.addEventListener("click", e => { if (e.target === wrap) close(null); });
-  });
-}
-
-/* 刷新通道设置：把 Cloudflare Worker 的地址和口令存在本机，之后刷新就不用令牌 */
-function workerDialog(){
-  return new Promise(resolve => {
-    const cur = storedWorker();
-    const old = $("#wkDlg"); if (old) old.remove();
-    const wrap = document.createElement("div");
-    wrap.id = "wkDlg";
-    wrap.className = "tdl-mask";
-    wrap.innerHTML = `
-      <div class="tdl-card">
-        <div class="tdl-t">刷新通道</div>
-        <div class="tdl-s">页面是纯静态的，自己没法去中公抓数据。接一个 Cloudflare Worker 当代理，
-          令牌存在 Cloudflare 那边，这台手机以后不用再填令牌。</div>
-        <input id="wkUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off"
-               spellcheck="false" placeholder="https://xxx.workers.dev" value="${esc(cur.url)}" />
-        <input id="wkKey" type="password" autocomplete="off" autocapitalize="off"
-               spellcheck="false" placeholder="口令（Worker 里设的 KB_KEY）" value="${esc(cur.key)}" />
-        <div class="tdl-hint" id="wkMsg">还没部署 Worker？仓库里 <b>worker/部署指引.md</b> 有一步步的步骤。</div>
-        <div class="tdl-row">
-          <button class="tdl-btn ghost" id="wkTest">测试</button>
-          <button class="tdl-btn" id="wkSave">保存</button>
-        </div>
-        <div class="tdl-row">
-          <button class="tdl-btn ghost" id="wkClear">清空</button>
-          <button class="tdl-btn ghost" id="wkCancel">关闭</button>
-        </div>
-      </div>`;
-    document.body.appendChild(wrap);
-
-    const msg = $("#wkMsg");
-    const read = () => ({
-      url: ($("#wkUrl").value || "").trim().replace(/\/+$/, ""),
-      key: ($("#wkKey").value || "").trim(),
-    });
-    const say = (t, color) => { msg.style.color = color || "var(--ink-3)"; msg.textContent = t; };
-    const close = () => { wrap.remove(); resolve(true); };
-
-    $("#wkTest").onclick = async () => {
-      const c = read();
-      if (!c.url || !c.key) { say("地址和口令都要填", "var(--err)"); return; }
-      if (!/^https:\/\//.test(c.url)) { say("地址要以 https:// 开头", "var(--err)"); return; }
-      say("正在测试…");
-      const r = await wkFetch(c, "GET", "/");
-      if (r.kind === "network") { say("连不上。检查地址是否完整（形如 https://kb-xxx.workers.dev）", "var(--err)"); return; }
-      if (r.status === 401) { say("口令不对，和 Worker 里的 KB_KEY 要一模一样", "var(--err)"); return; }
-      if (r.ok && r.json && r.json.ok) {
-        say("连上了 · " + r.json.repo + (r.json.token ? "" : " · 但 Worker 里还没设 GH_TOKEN"), r.json.token ? "var(--ok)" : "var(--warn)");
-        return;
-      }
-      say("返回 HTTP " + r.status + "，看 Worker 的日志", "var(--err)");
-    };
-
-    $("#wkSave").onclick = () => {
-      const c = read();
-      if (!c.url || !c.key) { say("地址和口令都要填", "var(--err)"); return; }
-      saveWorker(c.url, c.key);
-      close();
-      toast("刷新通道已保存，下次点刷新不用令牌了");
-      if (state.tab === "me") renderMe();
-    };
-    $("#wkClear").onclick = () => {
-      saveWorker("", "");
-      close();
-      toast("已清空，改回用 GitHub 令牌刷新");
-      if (state.tab === "me") renderMe();
-    };
-    $("#wkCancel").onclick = close;
-    wrap.addEventListener("click", e => { if (e.target === wrap) close(); });
   });
 }
 
@@ -1329,16 +1205,6 @@ async function dispatchSync(token){
 
 /* 本次触发对应的运行状态：区分「跑完但课表没变」和「还在跑」 */
 async function runState(sinceMs){
-  // 走代理：不碰令牌，由 Worker 代为查询
-  if (wait.mode === "worker" && wait.wk) {
-    const res = await wkFetch(wait.wk, "GET", `/status?since=${sinceMs}`);
-    if (!res.ok || !res.json || !res.json.ok) {
-      wait.wkFail = (wait.wkFail || 0) + 1;
-      return null;
-    }
-    wait.wkFail = 0;
-    return res.json.run || null;
-  }
   const token = wait.token;
   try {
     const r = await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/${GH_WORKFLOW}/runs?per_page=5`, {
@@ -1357,11 +1223,6 @@ async function runState(sinceMs){
 
 /* 直接从业代码仓库读这次刚提交的 data.json：不用等 Pages 重新部署 */
 async function fetchContentsData(){
-  if (wait.mode === "worker" && wait.wk) {
-    const res = await wkFetch(wait.wk, "GET", "/data");
-    if (!res.ok || !res.data) return null;
-    return res.data.courses ? res.data : null;
-  }
   const token = wait.token;
   try {
     const r = await fetch(`https://api.github.com/repos/${GH_REPO}/contents/docs/data.json?ref=main`, {
@@ -1427,40 +1288,6 @@ async function doSync(){
     return;
   }
 
-  /* 配了刷新代理：整条链路都不碰令牌，也不用弹输入框 */
-  const wk = storedWorker();
-  if (wk.url) {
-    state.syncing = true;
-    wait.on = true; wait.mode = "worker"; wait.wk = wk; wait.token = "";
-    wait.startedAt = Date.now();
-    wait.baseline = (state.boot && state.boot.generated_at) || "";
-    markSyncUI();
-    if (state.tab === "today") renderToday();
-
-    const res = await wkFetch(wk, "POST", "/dispatch");
-    if (res.ok) {
-      try { localStorage.setItem(DISPATCH_KEY, String(Date.now())); } catch (e) {}
-      wait.phase = "queued"; wait.bg = false; wait.fallback = false; wait.runId = 0; wait.wkFail = 0;
-      toast("已触发抓取，正在排队…");
-      pollTick();
-      return;
-    }
-
-    cancelWait();
-    if (res.status === 401) { toast("刷新通道口令不对，去「我的 → 刷新通道」改一下"); return; }
-    if (res.status === 429) { toast("刚触发过，稍等几十秒再点"); return; }
-
-    /* 通道本身就打不开（超时、503、域名被拦）：不把人卡死在「排队中」，自动改用令牌方式 */
-    const down = res.kind === "network" || !res.status || res.status >= 500;
-    if (!down) {
-      const msg = (res.json && res.json.error) || ("HTTP " + res.status);
-      toast("触发失败：" + msg);
-      return;
-    }
-    toast("刷新通道连不上，改用令牌方式");
-    // 不 return，继续走下面的令牌分支
-  }
-
   let token = storedToken();
   if (!token) {
     token = await askToken("");
@@ -1469,8 +1296,7 @@ async function doSync(){
   }
 
   state.syncing = true;
-  wait.on = true; wait.mode = "token"; wait.wk = null;
-  wait.token = token; wait.startedAt = Date.now();
+  wait.on = true; wait.token = token; wait.startedAt = Date.now();
   wait.baseline = (state.boot && state.boot.generated_at) || "";
   markSyncUI();
   if (state.tab === "today") renderToday();
@@ -1500,11 +1326,6 @@ async function doSync(){
 
 async function pollTick(){
   if (!wait.on) return;
-  /* 走代理时连续三次问不到状态 = 这条通道断了，别再让人干等 */
-  if (wait.mode === "worker" && wait.wkFail >= 3) {
-    cancelWait("刷新通道连不上，稍后重开页面会自动拉最新");
-    return;
-  }
   const elapsed = Date.now() - wait.startedAt;
 
   if (elapsed > HARD_MS) { cancelWait("这次没等到结果，稍后打开页面会自动拉最新"); return; }

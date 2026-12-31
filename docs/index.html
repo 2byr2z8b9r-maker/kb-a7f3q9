@@ -1134,7 +1134,16 @@ document.addEventListener("click", ev => {
     const el = $("#installTip"); if (el) el.remove();
     return;
   }
-  if (ev.target.closest("#btnBack")) { switchTab(state.tab === "rfone" ? "rf" : "me"); return; }
+  if (ev.target.closest("#btnBack")) {
+    const from = state.tab;
+    switchTab(from === "rfone" ? "rf" : "me");
+    if (from === "rfone") {                       // 回列表原位，别把人送到顶部
+      const y = state.rfScrollY || 0;
+      window.scrollTo(0, y);
+      requestAnimationFrame(() => { window.scrollTo(0, y); });
+    }
+    return;
+  }
   if (ev.target.closest("#rowCo")) { switchTab("co"); return; }
   if (ev.target.closest("#rowCx")) { switchTab("cx"); return; }
   if (ev.target.closest("#rowRf")) { switchTab("rf"); return; }
@@ -1144,6 +1153,7 @@ document.addEventListener("click", ev => {
   const rfRow = ev.target.closest(".rf-row[data-ri]");
   if (rfRow) {
     state.rfIdx = Number(rfRow.dataset.ri) || 0;
+    state.rfScrollY = window.scrollY;             // 记住列表停在哪，返回时还原
     switchTab("rfone");
     return;
   }

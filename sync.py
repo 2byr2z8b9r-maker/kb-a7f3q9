@@ -293,6 +293,27 @@ async def fetch_all() -> list[dict[str, Any]]:
     return rows, attendance, att_err
 
 
+def merge_attendance(old: list[dict], new: list[dict]) -> list[dict]:
+    """把考勤申请按「申请本身」累积起来。
+
+    MIS 的考勤申请列表只回最近一段（今天只回了 17 条，昨天还有 32 条），
+    早先那几笔「调休」被挤出列表后，存休台账就找不到这笔扣减，余额会凭空变大。
+    所以每次抓到的都并进历史里：同一条新的覆盖旧的（审批状态会推进），撤销的剔掉。
+    """
+    def key(x: dict) -> str:
+        return "|".join(str(x.get(k, "")) for k in
+                        ("who", "cate", "range", "days", "apply_at", "reason"))
+    pool: dict[str, dict] = {}
+    for x in old:
+        pool[key(x)] = x
+    for x in new:
+        pool[key(x)] = x
+    rows = [x for x in pool.values()
+            if not any(w in (x.get("status") or "") for w in ("撤销", "作废", "驳回"))]
+    rows.sort(key=lambda x: x.get("apply_at") or "", reverse=True)
+    return rows
+
+
 def main() -> None:
     DOCS.mkdir(exist_ok=True)
     token = (os.environ.get("ICS_TOKEN") or "").strip()
@@ -305,10 +326,16 @@ def main() -> None:
         r.update(course_out(r))
 
     old = load_old()
-    if not attendance and (old.get("attendance") or {}).get("records"):
-        attendance = old["attendance"]["records"]
+    old_att = (old.get("attendance") or {}).get("records") or []
+    if not attendance:
+        attendance = old_att
         att_err = att_err or "本次未取到，沿用上次数据"
         print(f"::warning::考勤本次没抓到，沿用 data.json 里上次的 {len(attendance)} 条")
+    else:
+        before = len(attendance)
+        attendance = merge_attendance(old_att, attendance)
+        if len(attendance) > before:
+            print(f"考勤历史合并：本次抓到 {before} 条，并入旧记录后 {len(attendance)} 条")
     active_map, cancelled_map, removed_future = merge_courses(old, rows, datetime.now(TZ))
     active_map, dropped_active = dedupe_courses(active_map, "正常课表")
     cancelled_map, dropped_cancelled = dedupe_courses(cancelled_map, "已取消")
